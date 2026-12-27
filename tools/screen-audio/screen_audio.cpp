@@ -179,7 +179,7 @@ static int capture(ComPtr<IAudioClient> client, Output out) {
     if (FAILED(client->SetEventHandle(ready)) || FAILED(client->GetService(__uuidof(IAudioCaptureClient), (void **)&capture)) ||
         FAILED(client->Start()))
         fail("Cannot start audio capture");
-    static const char zeros[kRate * kFrameBytes]; // one second of silence
+    static const char zeros[kRate * kFrameBytes]{}; // one second of silence
     while (out(nullptr, 0)) {
         if (WaitForSingleObject(ready, 50) == WAIT_TIMEOUT) continue;
         for (;;) {

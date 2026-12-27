@@ -1,0 +1,150 @@
+"""Collect shared libraries from verified upstream distributions, at build time only."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+
+platform = sys.argv[1]
+work = Path("build/media")
+runtime = work / "runtime"
+licenses = runtime / "licenses"
+vlc = runtime / "vlc"
+vlc.mkdir(exist_ok=True)
+arm = platform.endswith("aarch64")
+version = "3.0.24"
+base = f"https://download.videolan.org/pub/videolan/vlc/{version}"
+skip = {"gui", "visualization", "lua", "access_output", "mux", "services_discovery", "control", "video_splitter"}
+
+
+def copy(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+
+
+def digest(file):
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def download(name, expected):
+    file = work / name.split("/")[-1]
+    if not file.exists():
+        subprocess.run(["curl", "-fsSL", "--retry", "4", f"{base}/{name}", "-o", str(file)], check=True)
+    if digest(file) != expected:
+        raise ValueError(f"Wrong checksum for {name}")
+    return file
+
+
+def kept(plugin):
+    if plugin.parent.name in skip or plugin.name.startswith(("libaccess_output_", "libmux_", "liblua_",
+                                                            "libmacosx_", "libncurses_")):
+        return False
+    return not plugin.name.startswith("libstream_out_") or plugin.name.startswith(
+        ("libstream_out_smem_", "libstream_out_transcode_"))
+
+
+def windows():
+    arch = "winarm64" if arm else "win64"
+    archive = download(f"{arch}/vlc-{version}-{arch}.zip",
+                       "f096226211f67f8e06e50cd0d6a948d842db128ff22a676dc1ca1cc6114baba5" if arm else
+                       "fcf30850371ad10c9373cc4f0f4501e7dee49e3e9ae9f20c72fb2661a1ca6323")
+    with zipfile.ZipFile(archive) as files:
+        for name in files.namelist():
+            path = Path(*Path(name).parts[1:])
+            if path.name == "COPYING.txt":
+                (licenses / "VLC.txt").write_bytes(files.read(name))
+            if path.name in ("libvlc.dll", "libvlccore.dll") or (
+                    path.parts and path.parts[0] == "plugins" and path.suffix == ".dll" and kept(path)):
+                (vlc / path).parent.mkdir(parents=True, exist_ok=True)
+                (vlc / path).write_bytes(files.read(name))
+
+    prefix = Path(os.environ["NATIVE_PREFIX"])
+    objdump = "llvm-objdump" if arm else "objdump"
+    for group in ("ffmpeg", "audio"):
+        directory = runtime / group
+        pending = list(directory.glob("*.dll"))
+        while pending:
+            info = subprocess.check_output([objdump, "-p", pending.pop()], text=True, errors="replace")
+            for dll in re.findall(r"DLL Name:\s*(\S+)", info):
+                source = prefix / "bin" / dll
+                if source.is_file() and not (directory / dll).exists():
+                    copy(source, directory / dll)
+                    pending.append(directory / dll)
+                    package = subprocess.check_output(["pacman", "-Qqo", source.as_posix()], text=True).strip()
+                    for notice in (prefix / "share/licenses" / package.split("-", 3)[-1]).glob("*"):
+                        if notice.is_file():
+                            copy(notice, licenses / package / (notice.name + ".txt"))
+
+
+def macos():
+    arch = "arm64" if arm else "intel64"
+    archive = download(f"macosx/vlc-{version}-{arch}.dmg",
+                       "64a89d93cdd30b0e97131743e246373db82d6826ea882d265d46d74b136da2b7" if arm else
+                       "1ef6c903e2dc026d4e58ddf7b2a9ed0eb6f8caf80a9a9f46f96490340b962707")
+    mount = (work / "mount").absolute()
+    subprocess.run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, archive], check=True)
+    try:
+        root = mount / "VLC.app/Contents/MacOS"
+        for name in ("libvlc.5.dylib", "libvlccore.9.dylib"):
+            copy(root / "lib" / name, vlc / "lib" / name)
+        for plugin in (root / "plugins").glob("*.dylib"):
+            if kept(plugin):
+                copy(plugin, vlc / "plugins" / plugin.name)
+        for file in (root.parent / "Resources").glob("COPYING*"):
+            copy(file, licenses / "VLC.txt")
+    finally:
+        subprocess.run(["hdiutil", "detach", mount], check=True)
+
+
+def linux():
+    triple = subprocess.check_output(["gcc", "-dumpmachine"], text=True).strip()
+    lib = Path("/usr/lib", triple)
+    files = [lib / "libvlc.so.5", lib / "libvlccore.so.9"]
+    files += [file for file in (lib / "vlc/plugins").rglob("*_plugin.so") if kept(file)]
+    packages = set()
+    system = re.compile(r"(lib(c|dl|pthread|m|rt|resolv|util|gcc_s|stdc\+\+|anl|mvec)\.so\.|ld-linux)")
+    for file in files:
+        path = file.relative_to(lib)
+        copy(file, vlc / path)
+    for group in ("vlc", "audio"):
+        directory = runtime / group
+        for file in list(directory.rglob("*.so*")):
+            info = subprocess.check_output(["ldd", file], text=True)
+            if "not found" in info:
+                raise ValueError(info)
+            for name, location in re.findall(r"(\S+) => (/\S+)", info):
+                if not system.match(name) and not (directory / name).exists():
+                    copy(Path(location), directory / name)
+                    files.append(Path(location))
+        for file in directory.rglob("*.so*"):
+            rpath = "$ORIGIN" + "/.." * (len(file.relative_to(directory).parts) - 1)
+            subprocess.run(["patchelf", "--set-rpath", rpath, file], check=True)
+    for file in files:
+        packages.add(file.name)
+    owners = subprocess.run(["dpkg-query", "-S", *["*/" + name for name in sorted(packages)]],
+                            text=True, stdout=subprocess.PIPE, check=True)
+    for package in sorted({line.split(":")[0] for line in owners.stdout.splitlines()}):
+        notice = Path("/usr/share/doc", package, "copyright")
+        if notice.is_file():
+            copy(notice, licenses / f"{package}.txt")
+    (licenses / "linux-packages.txt").write_bytes(subprocess.check_output(
+        ["dpkg-query", "-W", "-f", "${Package} ${Version} ${source:Package} ${source:Version}\n"]))
+
+
+if platform.startswith("windows"):
+    windows()
+elif platform.startswith("macos"):
+    macos()
+else:
+    linux()
+
+for group in ("vlc", "audio", "ffmpeg"):
+    directory = runtime / group
+    entries = [f"{digest(file)}  {file.relative_to(directory).as_posix()}\n"
+               for file in sorted(directory.rglob("*")) if file.is_file() and file.name != "SHA256SUMS"]
+    (directory / "SHA256SUMS").write_text("".join(entries), encoding="utf-8", newline="\n")
+    print(group, len(entries), "libraries")
+shutil.copytree(runtime, Path("build/media-natives", platform), dirs_exist_ok=True)

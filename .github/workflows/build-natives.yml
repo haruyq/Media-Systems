@@ -57,6 +57,9 @@ jobs:
           echo "$RUNNER_TEMP/pytools/bin" >> "$GITHUB_PATH"
           command -v nasm || brew install nasm
           command -v pkg-config || brew install pkgconf
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
@@ -86,3 +89,21 @@ jobs:
             build/media/sdk
             build/media/runtime
           retention-days: 3
+      - if: runner.os != 'Windows'
+        run: bash tools/media/build.sh "$PLATFORM"
+      - if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          bash tools/media/build.sh "$PLATFORM"
+          cygpath -m "$MINGW_PREFIX/bin" >> "$GITHUB_PATH"
+          cygpath -m /usr/bin >> "$GITHUB_PATH"
+      - name: Collect and test libraries
+        shell: bash
+        run: |
+          python tools/media/package.py "$PLATFORM"
+          python tools/media/check.py "$PLATFORM"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libs-${{ matrix.platform }}
+          path: build/media-natives
+          retention-days: 7

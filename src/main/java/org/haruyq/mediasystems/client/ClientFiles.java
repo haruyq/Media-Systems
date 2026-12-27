@@ -7,7 +7,7 @@ import org.haruyq.mediasystems.platform.MsPlatform;
 
 /** Where CMS keeps its files on this computer, all in the game directory. */
 public final class ClientFiles {
-    /** CMS's folder: its tools, VLC, WebRTC's library and cookies. */
+    /** CMS's folder, including the bundled WebRTC library. */
     public static final Path DIR = MsPlatform.gameDir().resolve(MediaSystems.MOD_ID);
     /** Records' kept audio (see playback.AudioCache), beside DIR rather than in it, where it has always been. */
     public static final Path AUDIO_CACHE = MsPlatform.gameDir().resolve(MediaSystems.MOD_ID + "-cache");

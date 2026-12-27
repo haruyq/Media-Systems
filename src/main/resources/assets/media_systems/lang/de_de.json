@@ -429,6 +429,7 @@
   "media_systems.screen_server.showing": "Geteilt: %s",
   "media_systems.screen_server.host": "Geteilt von %s",
   "block.media_systems.screen_share_monitor": "Monitor",
+  "media_systems.tools.notice": "Media Systems verwendet für Wiedergabe und Freigabe optionale externe Programme. Installiere sie auf eigene Gefahr aus vertrauenswürdigen Quellen. Hinweise dazu findest du in den Versionshinweisen.",
   "media_systems.screen_share.title": "Bildschirmfreigabe",
   "media_systems.screen_share.apps": "Anwendungen",
   "media_systems.screen_share.screens": "Gesamter Bildschirm",

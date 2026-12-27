@@ -17,12 +17,14 @@ class UrlPolicyTest {
         assertFalse(UrlPolicy.isAllowed("https://evilyoutube.com/watch?v=abc", HOSTS));
         assertFalse(UrlPolicy.isAllowed("https://youtube.com.evil.net/x", HOSTS));
         assertFalse(UrlPolicy.isAllowed("file://youtube.com/etc/passwd", HOSTS));
+        assertFalse(UrlPolicy.isAllowed("https://user:pass@youtube.com/video", HOSTS));
         assertFalse(UrlPolicy.isAllowed("not a url", HOSTS));
     }
 
     @Test
     void rtspStillNeedsExplicitServerHostPermission() {
         assertTrue(UrlPolicy.isAllowed("rtsp://camera.test:8554/main", List.of("camera.test")));
+        assertFalse(UrlPolicy.isAllowed("rtsp://user:pass@camera.test/main", List.of("camera.test")));
         assertFalse(UrlPolicy.isAllowed("rtsp://camera.test.evil:8554/main", List.of("camera.test")));
         assertFalse(UrlPolicy.isAllowed("rtsp://camera.test:65536/main", List.of("camera.test")));
         assertFalse(UrlPolicy.isAllowed("file://camera.test/main", List.of("camera.test")));

@@ -201,8 +201,7 @@ public final class ScreenShare implements ScreenPlayer.Feed {
     }
 
     /**
-     * Shares {@code settings}' source as {@code owner}, in place of any share before; off the game thread, as FFmpeg
-     * may be downloaded first. The P2P session it goes over is the owner's own (see P2pClient#connect).
+     * Shares {@code settings}' source as {@code owner} on the owner's P2P session, off the game thread.
      */
     static ScreenShare start(UUID owner, Settings settings) throws IOException {
         stopCurrent();
@@ -428,8 +427,7 @@ public final class ScreenShare implements ScreenPlayer.Feed {
         }
         try {
             status = "starting";
-            DiscTools.Installed ffmpeg = DiscTools.ensure(ClientFiles.DIR.resolve("ffmpeg"), ClientConfig.DISC_FFMPEG_PATH.get(),
-                    ClientConfig.DISC_FFPROBE_PATH.get(), () -> status = "downloading");
+            String ffmpeg = DiscTools.ffmpeg(ClientFiles.DIR.resolve("ffmpeg"), ClientConfig.DISC_FFMPEG_PATH.get());
             int width = settings.width(), height = settings.height();
             Source what = settings.source();
             // gfxcapture's own max_framerate drops any picture sooner than 1/fps after the last, so a picture due right at
@@ -447,7 +445,7 @@ public final class ScreenShare implements ScreenPlayer.Feed {
             // vfr: only pictures that changed, so a still screen is hardly encoded at all. passthrough also let through two
             // pictures gfxcapture gave the same timestamp, which the rawvideo muxer refuses with an error line each.
             try {
-                process = new ProcessBuilder(ffmpeg.ffmpeg(), "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", grab,
+                process = new ProcessBuilder(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", grab,
                         "-fps_mode", "vfr", "-f", "rawvideo", "tcp://127.0.0.1:" + pictures.getLocalPort()).start();
             } catch (IOException failed) {
                 pictures.close();

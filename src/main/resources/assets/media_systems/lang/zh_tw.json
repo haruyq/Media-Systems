@@ -429,6 +429,7 @@
   "media_systems.screen_server.showing": "正在分享：%s",
   "media_systems.screen_server.host": "分享者：%s",
   "block.media_systems.screen_share_monitor": "螢幕",
+  "media_systems.tools.notice": "Media Systems 的部分播放與分享功能需要外部工具。請參閱版本說明，僅從可信來源手動安裝，風險自負。",
   "media_systems.screen_share.title": "螢幕分享",
   "media_systems.screen_share.apps": "應用程式",
   "media_systems.screen_share.screens": "整個螢幕",

@@ -97,7 +97,7 @@ public final class P2pClient {
         P2pOverlay.register();
         MsClientEvents.onRegisterClientCommands(P2pClient::registerCommands);
         MsClientEvents.onClientLoggingOut(P2pClient::logout);
-        // Fetches native WebRTC at startup, so a first session needn't wait for it; a session tries again if this fails.
+        // Sets up bundled WebRTC at startup, so a first session needn't wait for it; a session tries again if this fails.
         MsClientEvents.onClientSetup(() -> MsThreads.startDaemon("CMS WebRTC loader", () -> {
             try {
                 Transport.loadNatives(ClientFiles.DIR.resolve("webrtc"));

@@ -1,5 +1,7 @@
 // Shared build logic across all Stonecutter targets (NeoForge, Forge, Fabric).
 
+import java.security.MessageDigest
+
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
@@ -62,6 +64,41 @@ repositories {
         content { includeGroup 'dev.ryanhcode.sable-companion' }
     }
 }
+
+def webrtcHashes = [
+    'windows-x86_64': '52861d929f7e3a597c8a8b9649baf2f861422aa3b4638592ff87db45c202eff9',
+    'windows-aarch64': '03409015e7cfe6920315ccf65c3daa80b893f4bcadc1c1a5e38939ddafd93422',
+    'linux-x86_64': 'bcb5111397dd72cc257a2587dbc82cf330e7d11810d51947a16f61deeed52d0f',
+    'linux-aarch64': '63dafd0694d376af88a1bb2811c7370e8c32e1189fb8196a445a17e46fb7dcb7',
+    'linux-aarch32': '054e5bce4c051a2b14189b56430214fd19b97fb9451e5a13b474fc1a75e87adb',
+    'macos-x86_64': '254e8363e370d89ec7d8a56d11c9cd1eec957bfe7e9356d4365346c3868aa601',
+    'macos-aarch64': 'bfe8a806603bd6cf7e547c728b7885b7c189c16c02b0e73011f0e3548afddc91'
+]
+def webrtcNatives = configurations.create('webrtcNatives') {
+    transitive = false
+}
+webrtcHashes.keySet().each { platform ->
+    dependencies.add(webrtcNatives.name, "dev.onvoid.webrtc:webrtc-java:${webrtc_version}:${platform}")
+}
+
+def bundleWebrtc = tasks.register('bundleWebrtc', Sync) {
+    inputs.files(webrtcNatives)
+    inputs.property('hashes', webrtcHashes)
+    into layout.buildDirectory.dir('generated/webrtc')
+    webrtcHashes.each { platform, hash ->
+        into("media_systems/webrtc/$platform") {
+            from({
+                def jar = webrtcNatives.files.find { it.name == "webrtc-java-${webrtc_version}-${platform}.jar" }
+                if (jar == null || MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString() != hash) {
+                    throw new GradleException("Missing or incorrect WebRTC native jar for $platform")
+                }
+                zipTree(jar)
+            })
+            include '*.dll', '*.dylib', '*.so', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/licenses/**'
+        }
+    }
+}
+sourceSets.main.resources.srcDir(bundleWebrtc)
 
 // Minecraft 26.1's note samples, verified against Mojang's asset index. Cached once in root build dir.
 def noteSounds = [

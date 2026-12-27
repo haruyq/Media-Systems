@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import org.haruyq.mediasystems.MediaSystems;
 import org.haruyq.mediasystems.disc.DiscClient;
 import org.haruyq.mediasystems.disc.DriveEmulatorBlock;
 import org.haruyq.mediasystems.p2p.P2pClient;
@@ -23,6 +24,7 @@ import dev.onvoid.webrtc.media.video.VideoTrackSink;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import org.haruyq.mediasystems.platform.MsClientEvents;
 
 /** This client's side of screen sharing: its own share (see ScreenShare) and how it plays the others'. Game thread. */
@@ -38,6 +40,19 @@ public final class ScreenClient {
     public static void register() {
         ScreenPlayer.opens(ScreenClient::open);
         ScreenMonitor.register();
+        MsClientEvents.onRegisterGuiLayers(reg -> reg.registerAboveCrosshair(MediaSystems.id("sharing"), (graphics, delta) -> {
+            ScreenShare share = ScreenShare.current();
+            if (share == null && SoundShare.current() == null) {
+                return;
+            }
+            Component source = share == null ? Component.translatable("media_systems.ddj_flx4.sound")
+                    : Component.translatable("media_systems.screen_share.title");
+            if (share != null && share.settings().mic() != null) {
+                source = source.copy().append(" + ").append(Component.translatable("media_systems.screen_share.mic"));
+            }
+            graphics.drawString(Minecraft.getInstance().font, Component.translatable("media_systems.screen_share.live", source),
+                    6, 6, 0xFFFF5555);
+        }));
         MsClientEvents.onClientTickPost(ScreenClient::tick);
         MsClientEvents.onClientLoggingOut(() -> {
             ScreenShare.stopCurrent();

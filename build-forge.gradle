@@ -100,6 +100,23 @@ dependencies {
     }
 }
 
+// Run Mixin's processor separately so javac ignores duplicate parameter names in Forge's debug tables
+// when it generates constructors for anonymous subclasses.
+def generateMixinRefmap = tasks.register('generateMixinRefmap', JavaCompile) {
+    source sourceSets.main.java
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('tmp/mixinProcessor')
+    options.annotationProcessorPath = configurations.annotationProcessor
+    options.compilerArgs.add '-proc:only'
+}
+
+tasks.named('compileJava', JavaCompile).configure {
+    generateMixinRefmap.get().options.compilerArgumentProviders.addAll(options.compilerArgumentProviders)
+    options.compilerArgumentProviders.clear()
+    options.compilerArgs.add '-proc:none'
+    dependsOn generateMixinRefmap
+}
+
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
     var replaceProperties = [
         minecraft_version: minecraft_version,

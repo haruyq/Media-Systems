@@ -14,6 +14,11 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
 class DiscReaderIntegrationTest {
+    private static DiscSource open(Path path, int title) throws IOException {
+        return "1".equals(System.getenv("CMS_NATIVE_TEST")) ? DiscSource.open("", "", path, title)
+                : DiscSource.open("ffmpeg", "ffprobe", path, title);
+    }
+
     @Test
     @EnabledIfEnvironmentVariable(named = "CMS_DISC_SHORT_FIXTURE", matches = ".+")
     void followsTrimmedClipsAcrossAPlaylistBoundary(@TempDir Path folder) throws Exception {
@@ -37,7 +42,7 @@ class DiscReaderIntegrationTest {
         Files.write(folder.resolve("BDMV/index.bdmv"), new byte[0]);
         Files.write(folder.resolve("BDMV/PLAYLIST/00000.mpls"), changed.array());
         Files.copy(original.resolve("BDMV/STREAM/00000.m2ts"), folder.resolve("BDMV/STREAM/00000.m2ts"));
-        DiscSource source = DiscSource.open("ffmpeg", "ffprobe", folder, -1);
+        DiscSource source = open(folder, -1);
         assertEquals(10.6, source.duration(), 0.0001);
         byte[] segment = source.encode(1, new DiscSource.Quality(480, 30, 1100), source.encoder());
         byte[] actual = DiscSource.run(List.of("ffmpeg", "-v", "error", "-f", "mpegts", "-i", "pipe:0", "-ss", "0.5",
@@ -58,7 +63,7 @@ class DiscReaderIntegrationTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "CMS_DISC_SHORT_FIXTURE", matches = ".+")
     void readsABlurayShorterThanThreeMinutes() throws Exception {
-        DiscSource source = DiscSource.open("ffmpeg", "ffprobe", Path.of(System.getenv("CMS_DISC_SHORT_FIXTURE")), -1);
+        DiscSource source = open(Path.of(System.getenv("CMS_DISC_SHORT_FIXTURE")), -1);
         assertTrue(source.bluray());
         assertTrue(source.duration() > 30 && source.duration() < 33);
         assertEquals(60, source.tracks().frames, "the fixture's video is 60 whole pictures a second");
@@ -76,7 +81,7 @@ class DiscReaderIntegrationTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "CMS_DISC_TRACKS_FIXTURE", matches = ".+")
     void encodesTheSoundAndSubtitlesChosen() throws Exception {
-        DiscSource source = DiscSource.open("ffmpeg", "ffprobe", Path.of(System.getenv("CMS_DISC_TRACKS_FIXTURE")), -1);
+        DiscSource source = open(Path.of(System.getenv("CMS_DISC_TRACKS_FIXTURE")), -1);
         assertEquals(List.of("jpn", "eng"), source.tracks().audio.stream().map(DiscSource.Track::language).toList());
         assertEquals(List.of("eng"), source.tracks().subtitles.stream().map(DiscSource.Track::language).toList());
         DiscSource.Quality quality = new DiscSource.Quality(480, 30, 1100);
@@ -114,7 +119,7 @@ class DiscReaderIntegrationTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "CMS_DISC_DVD_FIXTURE", matches = ".+")
     void readsDvdTitles() throws Exception {
-        DiscSource source = DiscSource.open("ffmpeg", "ffprobe", Path.of(System.getenv("CMS_DISC_DVD_FIXTURE")), 1);
+        DiscSource source = open(Path.of(System.getenv("CMS_DISC_DVD_FIXTURE")), 1);
         assertFalse(source.bluray());
         assertTrue(source.duration() > 8);
         byte[] segment = source.encode(1, new DiscSource.Quality(1080, 60, 8000), source.encoder());
@@ -125,7 +130,7 @@ class DiscReaderIntegrationTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "CMS_DISC_DVD_FIXTURE", matches = ".+")
     void continuesADvdPassAcrossSegmentBoundaries() throws Exception {
-        DiscSource source = DiscSource.open("ffmpeg", "ffprobe", Path.of(System.getenv("CMS_DISC_DVD_FIXTURE")), 1);
+        DiscSource source = open(Path.of(System.getenv("CMS_DISC_DVD_FIXTURE")), 1);
         byte[][] reference = gray(DiscSource.run(List.of("ffmpeg", "-v", "error", "-f", "dvdvideo", "-title", "1", "-i",
                 source.root().toString(), "-an", "-vf", "bwdif=deint=interlaced,fps=30,scale=64:36,format=gray",
                 "-f", "rawvideo", "pipe:1"), 64 * 36 * 30 * 20, 60));

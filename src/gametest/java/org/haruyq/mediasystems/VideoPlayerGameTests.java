@@ -125,7 +125,7 @@ public class VideoPlayerGameTests {
             speaker.configure(level, source, 1, Streams.Channel.MIX);
             long load = Streams.loadId(player);
             for (ServerPlayer each : List.of(first, second)) {
-                // Each one's VLC tells the disc's length: ten minutes.
+                // Each player's backend tells the disc's length: ten minutes.
                 Streams.started(each, speakerPos, 600);
             }
             helper.assertTrue(Streams.loaded(player), "both had it loaded, so it plays");

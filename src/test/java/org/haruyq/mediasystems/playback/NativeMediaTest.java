@@ -34,20 +34,78 @@ class NativeMediaTest {
         assertFalse(xml.contains("/video/provider/"));
         assertTrue(xml.contains("<SegmentList timescale=\"1000\""));
         assertTrue(xml.contains("mediaRange=\"1201-124656\""));
-        assertFalse(xml.contains("<SegmentBase"), "VLC 3 cannot bootstrap SegmentBase-only SIDX media");
-        assertEquals(List.of(":http-referrer=https://www.bilibili.com/"), NativeMedia.httpOptions(NativeMedia.tracks(source())));
+        assertFalse(xml.contains("<SegmentBase"), "explicit byte ranges are kept");
+        assertEquals(java.util.Map.of("referer", "https://www.bilibili.com/"), NativeMedia.httpHeaders(NativeMedia.tracks(source())));
     }
     @Test void rejectsMissingIndexesAndSharedCredentials() {
         JsonObject source = source();
         source.getAsJsonObject("video").remove("index_range");
         assertThrows(IllegalArgumentException.class, () -> NativeMedia.dash(source));
         source.getAsJsonObject("video").getAsJsonObject("headers").addProperty("Cookie", "private");
-        assertThrows(IllegalArgumentException.class, () -> NativeMedia.httpOptions(NativeMedia.tracks(source)));
+        assertThrows(IllegalArgumentException.class, () -> NativeMedia.httpHeaders(NativeMedia.tracks(source)));
     }
     @Test void convertsBilibiliCaptionTimesLocally() {
         String result = NativeMedia.bilibiliVtt("{\"body\":[{\"from\":1.25,\"to\":62.5,\"content\":\"字幕\"}]}");
         assertTrue(result.contains("00:00:01.250 --> 00:01:02.500\n字幕"));
         assertTrue(result.startsWith("WEBVTT"));
+    }
+
+    @Test void ttmlPreservesInheritedTimingTextAndStyles() throws Exception {
+        String result = NativeMedia.ttmlAss("""
+                <tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling"
+                    xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:frameRate="25">
+                  <head><styling><style xml:id="red" tts:color="#ff0000" tts:fontWeight="bold"/></styling>
+                    <layout><region xml:id="top" tts:textAlign="left" tts:displayAlign="before"
+                      tts:origin="10% 10%" tts:extent="80% 80%"/></layout></head>
+                  <body begin="1s"><div begin="500ms" style="red"><p begin="25f" dur="2s" region="top">字幕<br/>
+                    <span tts:fontStyle="italic">second</span></p></div></body>
+                </tt>
+                """);
+        assertTrue(result.contains("Dialogue: 0,0:00:02.50,0:00:04.50,Default"), result);
+        assertTrue(result.contains("\\c&H0000ff&"), result);
+        assertTrue(result.contains("\\b1"), result);
+        assertTrue(result.contains("\\an7\\pos(192,108)"), result);
+        assertTrue(result.contains("字幕\\N"), result);
+        assertTrue(result.contains("\\i1"), result);
+        assertTrue(result.contains("second"), result);
+    }
+
+    @Test void ttmlHandlesSequentialCuesAndFrameRateMultipliers() throws Exception {
+        String result = NativeMedia.ttmlAss("""
+                <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttp="http://www.w3.org/ns/ttml#parameter"
+                    ttp:frameRate="30" ttp:frameRateMultiplier="1000 1001" ttp:tickRate="1000">
+                  <body><div timeContainer="seq"><p dur="30f">first</p><p dur="500t">second</p></div></body>
+                </tt>
+                """);
+        assertTrue(result.contains("Dialogue: 0,0:00:00.00,0:00:01.00,Default"), result);
+        assertTrue(result.contains("Dialogue: 0,0:00:01.00,0:00:01.50,Default"), result);
+    }
+
+    @Test void ttmlRejectsDocumentTypesAndEscapesAssOverrides() throws Exception {
+        assertThrows(java.io.IOException.class, () -> NativeMedia.ttmlAss("""
+                <!DOCTYPE tt [<!ENTITY secret SYSTEM "file:///not-a-caption">]>
+                <tt xmlns="http://www.w3.org/ns/ttml"><body><p begin="0s" dur="1s">&secret;</p></body></tt>
+                """));
+        String result = NativeMedia.ttmlAss("""
+                <tt xmlns="http://www.w3.org/ns/ttml"><body><p begin="0s" dur="1s">{text}</p></body></tt>
+                """);
+        assertTrue(result.contains("\\{text\\}"), result);
+    }
+
+    @Test void ttmlKeepsTimedSpansOnTheirOwnIntervals() throws Exception {
+        String result = NativeMedia.ttmlAss("""
+                <tt xmlns="http://www.w3.org/ns/ttml"><body><p begin="1s" dur="4s">
+                  <span begin="0s" end="2s">first</span><span begin="2s" end="4s">second</span>
+                </p></body></tt>
+                """);
+        var cues = result.lines().filter(line -> line.startsWith("Dialogue:")).toList();
+        assertEquals(2, cues.size());
+        assertTrue(cues.get(0).contains("0:00:01.00,0:00:03.00"));
+        assertTrue(cues.get(0).contains("first"));
+        assertFalse(cues.get(0).contains("second"));
+        assertTrue(cues.get(1).contains("0:00:03.00,0:00:05.00"));
+        assertTrue(cues.get(1).contains("second"));
+        assertFalse(cues.get(1).contains("first"));
     }
     @Test void materializesSidxTimelineAndAbsoluteByteRanges() {
         var buffer = java.nio.ByteBuffer.allocate(72);
@@ -62,7 +120,6 @@ class NativeMediaTest {
         assertEquals(2050,segments.get(1).getAsJsonObject().get("time").getAsInt());
     }
 
-    /** VLC has no length for an HLS playlist when it opens: the API's stands in, so a tape or paused disc is sought on. */
     @Test void anHlsTrackKeepsTheApisLengthUnlessLive() throws Exception {
         String hls = "{\"version\":1,\"mode\":\"native\",\"duration\":155,\"live\":false,\"available_at\":0,"
                 + "\"manifest\":{\"type\":\"hls\",\"content\":\"#EXTM3U\n\"},"

@@ -32,7 +32,7 @@ class VideoCacheTest {
         assertEquals("file", prepared.uri().getScheme());
         assertEquals(177, prepared.duration());
         assertFalse(prepared.live());
-        assertTrue(prepared.options().stream().anyMatch(o -> o.startsWith(":input-slave=file:")));
+        assertEquals(dir.resolve(VideoCache.name(page, 1080) + ".audio.m4a").toUri(), prepared.audio());
         assertTrue(Files.getLastModifiedTime(dir.resolve(VideoCache.name(page, 1080) + ".meta")).toMillis() > 1000,
                 "counted as played");
         assertNull(new VideoCache(dir, () -> 1000).lookup(URI.create("https://www.youtube.com/watch?v=other"), 1080));
@@ -57,7 +57,7 @@ class VideoCacheTest {
     }
 
     @Test
-    void unknownLengthIsLeftToVlc() {
+    void unknownLengthIsLeftToThePlayer() {
         assertEquals(0, VideoCache.parseDuration("NA"));
         assertEquals(177.5, VideoCache.parseDuration("177.5"));
     }

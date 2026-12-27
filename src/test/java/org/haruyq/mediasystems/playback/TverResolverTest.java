@@ -83,7 +83,8 @@ class TverResolverTest {
             assertEquals(URI.create("https://cdn.tver.test/vod.m3u8"), vod.uri());
             assertFalse(vod.live());
             assertEquals(1800.0, vod.duration(), 1e-6);
-            assertTrue(vod.options().contains(":adaptive-maxheight=720"));
+            assertEquals(720, vod.maxHeight());
+            assertEquals("https://tver.jp/episodes/epVod1", vod.headers().get("referer"));
             assertEquals("Episode One", Streams.title("https://tver.jp/episodes/epVod1").getString());
 
             NativeMediaResolver.Prepared live = TverResolver.resolve(http, URI.create("https://tver.jp/live/ntv"), 0);

@@ -23,7 +23,7 @@ final class LightingAnalyzer implements MediaTap {
     static final long COLOR_CADENCE_MICROS = 50_000;
     /** A picture's colours take the lights over this long (µs), rather than at once. */
     static final long COLOR_RAMP_MICROS = 200_000;
-    /** Colours shown longer ago than this (µs) are over: VLC shows far fewer pictures than it hands sound. */
+    /** Colours shown longer ago than this (µs) are over: the player shows far fewer pictures than it hands sound. */
     static final long SHOWN_MICROS = 1_000_000;
 
     /** A moment's sound, heard at {@code at} (µs): its level and bands (0 to 1), its beat's pulse (1 on it) and tempo. */

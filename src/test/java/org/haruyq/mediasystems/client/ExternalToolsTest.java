@@ -18,4 +18,18 @@ class ExternalToolsTest {
         assertNull(ExternalTools.find("java", "", "."));
         assertNull(ExternalTools.find("java", "", null));
     }
+
+    @Test
+    void installedHelpersTakePrecedenceOverPathOnlyForPagePlayback(@org.junit.jupiter.api.io.TempDir Path deps)
+            throws java.io.IOException {
+        Path override = Path.of(ProcessHandle.current().info().command().orElseThrow());
+        for (String name : new String[]{"yt-dlp", "deno", "ffmpeg"}) {
+            Path file = deps.resolve(File.separatorChar == '\\' ? name + ".exe" : name);
+            java.nio.file.Files.createFile(file);
+            assertTrue(file.toFile().setExecutable(true));
+            assertEquals(name.equals("ffmpeg") ? null : file, ExternalTools.find(name, "", null, deps));
+            assertEquals(override, ExternalTools.find(name, override.toString(), null, deps));
+            assertNull(ExternalTools.find(name, "./missing", null, deps));
+        }
+    }
 }

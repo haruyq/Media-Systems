@@ -9,22 +9,20 @@ import javax.sound.sampled.AudioFormat;
 
 import org.haruyq.mediasystems.stream.Streams;
 
-import com.sun.jna.Pointer;
-
 import net.minecraft.client.sounds.AudioStream;
 
 /**
- * A VLC player's audio, taken from VLC as it plays instead of going to the speakers of the computer: every stream of
+ * A native player's audio on a shared playback clock. Every stream of
  * one playback (a jukebox, a display and their speakers) plays exactly what the player decodes, each lined up with
- * VLC's clock, so they stay in step with each other and with the player's video.
+ * the playback clock, so they stay in step with each other and with the player's video.
  * <p>
  * What a stream plays is a matter of time alone, never of its history: each read puts the sample due at each moment
  * there, to the sample. A stream that lined up once and then let its clock drift a little (as these did, up to 10 ms)
- * kept whatever offset VLC running a moment late or a stall had left it with, each stream its own, so speakers
+ * kept whatever offset the decoder running a moment late or a stall had left it with, each stream its own, so speakers
  * playing one channel drifted milliseconds apart and sounded hollow; pausing the game, which made every stream catch
  * up at once, put them back in step, so opening a menu changed how they sounded.
  */
-final class VlcAudio {
+final class PlaybackAudio {
     /** Each read hands the engine this much; it keeps four reads queued, so about that much plays ahead. */
     private static final int CHUNK_BYTES = Pcm.BYTES_PER_SECOND / 10;
     /**
@@ -36,13 +34,13 @@ final class VlcAudio {
     /** With OpenAL's clock, every read lines up to the nearest sample. */
     private static final long HALF_SAMPLE_MICROS = 1_000_000L / Pcm.RATE / 2;
     /**
-     * A block VLC times closer than this to where the last one ended is taken to follow it seamlessly: VLC's
+     * A block timed closer than this to where the last one ended follows it seamlessly: decoder
      * timestamps wobble by a hair, and lining up to them would make every stream skip or repeat a few samples there.
      */
     private static final long SEAMLESS_MICROS = 2_000;
-    /** Audio this far behind is stale (VLC was paused or seeking), not just late: it is dropped. */
+    /** Audio this far behind is stale (the decoder was paused or seeking), not just late: it is dropped. */
     private static final long STALE_MICROS = 1_000_000;
-    /** A gap this short (1 ms) is clock drift, not VLC running dry: the last sample is held over it. */
+    /** A gap this short (1 ms) is clock drift, not the decoder running dry: the last sample is held over it. */
     private static final int HOLD_BYTES = Pcm.BYTES_PER_SECOND / 1000;
     /** At most this much is kept for a reader that falls behind. */
     private static final int MAX_QUEUED_BYTES = Pcm.BYTES_PER_SECOND * 5;
@@ -54,31 +52,28 @@ final class VlcAudio {
     private final MediaTaps taps;
     private final LongSupplier clockMicros;
     volatile long lastSamples;
-    /** Held by the player: VLC calls them as long as it plays, so they must outlive no reference. */
-    final Vlc.AudioPlay play = (opaque, samples, count, pts) -> play(samples, count, pts);
-    final Vlc.AudioPts flush = (opaque, pts) -> flush();
     /**
-     * One moment on both OpenAL's clock and VLC's (when it is heard), shared by this player's streams so they map
+     * One moment on both OpenAL's clock and the playback clock (when it is heard), shared by this player's streams so they map
      * time alike; on the sound thread. ponytail: taken once, so the two clocks drift apart (a few ms a minute at
      * worst) over a long video, equally for every stream; re-take it now and then if that is ever heard.
      */
     private long anchorDevice;
-    private long anchorVlc;
+    private long anchorPlayback;
     /** Shared spatial mixer clock anchor across every stream of this player (LEFT / RIGHT / MIX stay 0-sample locked). */
     private long spatialAnchorFrame = Long.MIN_VALUE;
-    private long spatialAnchorVlc;
+    private long spatialAnchorPlayback;
     /**
-     * VLC's audio as one seamless run: when its current run of samples started (VLC's clock, µs) and how many have
-     * come since; on VLC's audio thread.
+     * The decoded audio as one seamless run: when its samples started (playback clock, µs) and how many
+     * have come since; on the decoder thread.
      */
     private long runPts;
     private long runSamples;
 
-    VlcAudio(MediaTaps taps) {
-        this(taps, () -> Vlc.LIB.libvlc_clock());
+    PlaybackAudio(MediaTaps taps) {
+        this(taps, () -> System.nanoTime() / 1000);
     }
 
-    VlcAudio(MediaTaps taps, LongSupplier clockMicros) {
+    PlaybackAudio(MediaTaps taps, LongSupplier clockMicros) {
         this.taps = taps;
         this.clockMicros = clockMicros;
     }
@@ -93,7 +88,7 @@ final class VlcAudio {
         }
     }
 
-    /** What VLC is asked to hand over: interleaved stereo, 16-bit (see VlcPlayer), which play() and Equalizer read. */
+    /** What the decoder is asked to hand over: interleaved stereo, 16-bit (see AvPlayer), which play() and Equalizer read. */
     static final int CHANNELS = 2;
 
     /** A new stream of the player's audio, as heard on {@code channel}. */
@@ -105,53 +100,52 @@ final class VlcAudio {
 
     /** What it played no longer goes on (it was sought, flushed or let go): its taps start over. */
     void clear() {
+        runSamples = 0;
         lastSamples = 0;
         taps.clear();
+        streams.forEach(Stream::clear);
     }
 
-    /** When audio OpenAL plays at {@code device} (its clock, ns) is heard, on VLC's clock (µs); 0 if it can't tell. */
-    private synchronized long onVlcClock(long device) {
+    /** When audio OpenAL plays at {@code device} (its clock, ns) is heard, on the playback clock (µs); 0 if it can't tell. */
+    private synchronized long onPlaybackClock(long device) {
         if (anchorDevice == 0) {
             long[] nowAndLatency = DeviceClock.nowAndLatency();
             if (nowAndLatency == null) {
                 return 0;
             }
             anchorDevice = nowAndLatency[0];
-            anchorVlc = Vlc.LIB.libvlc_clock() + nowAndLatency[1] / 1000;
+            anchorPlayback = clockMicros.getAsLong() + nowAndLatency[1] / 1000;
         }
-        return anchorVlc + (device - anchorDevice) / 1000;
+        return anchorPlayback + (device - anchorDevice) / 1000;
     }
 
     /**
-     * Maps a spatial mixer sample position ({@code masterFrame + queuedFrames}) onto VLC's clock (µs) using
+     * Maps a spatial mixer sample position ({@code masterFrame + queuedFrames}) onto the playback clock (µs) using
      * one shared anchor for every channel of this player, keeping L/R stereo phase-locked to 0 samples even
      * when one speaker loads late or resumes from virtualization.
      */
-    synchronized long onSpatialVlcClock(long masterFrame, long queuedFrames, long outputLatencyMicros) {
+    synchronized long onSpatialClock(long masterFrame, long queuedFrames, long outputLatencyMicros) {
         long liveNow = clockMicros.getAsLong() + outputLatencyMicros;
         if (spatialAnchorFrame == Long.MIN_VALUE) {
             spatialAnchorFrame = masterFrame;
-            spatialAnchorVlc = liveNow;
+            spatialAnchorPlayback = liveNow;
         } else {
-            long mappedNow = spatialAnchorVlc + (masterFrame - spatialAnchorFrame) * 1_000_000L / Pcm.RATE;
+            long mappedNow = spatialAnchorPlayback + (masterFrame - spatialAnchorFrame) * 1_000_000L / Pcm.RATE;
             // Re-anchor all channels together only if audio device clock drifted > 60 ms (e.g., pause/lag stall)
             if (Math.abs(mappedNow - liveNow) > 60_000L) {
                 spatialAnchorFrame = masterFrame;
-                spatialAnchorVlc = liveNow;
+                spatialAnchorPlayback = liveNow;
             }
         }
         long playFrame = masterFrame + queuedFrames;
-        return spatialAnchorVlc + (playFrame - spatialAnchorFrame) * 1_000_000L / Pcm.RATE;
+        return spatialAnchorPlayback + (playFrame - spatialAnchorFrame) * 1_000_000L / Pcm.RATE;
     }
 
-    private void play(Pointer samples, int sampleCount, long pts) {
-        if (sampleCount > 0) {
-            play(samples.getByteArray(0, sampleCount * 4), sampleCount, pts);
-        }
-    }
-
-    /** {@code count} interleaved stereo samples (S16N), heard at {@code pts} on VLC's clock; {@code stereo} is taken. */
+    /** {@code count} interleaved stereo samples (S16N), heard at {@code pts} on the playback clock; {@code stereo} is taken. */
     void play(byte[] stereo, int count, long pts) {
+        if (count <= 0 || count > stereo.length / 4) {
+            return;
+        }
         long now = System.nanoTime();
         lastSamples = now;
         if (!streams.isEmpty()) {
@@ -161,7 +155,7 @@ final class VlcAudio {
     }
 
     /**
-     * Hands every stream {@code count} stereo samples VLC timed at {@code pts}: on the seamless run if they follow it
+     * Hands every stream {@code count} stereo samples the decoder timed at {@code pts}: on the seamless run if they follow it
      * within {@link #SEAMLESS_MICROS}, else (a seek, a gap) starting a new one at {@code pts}. Every stream gets the same
      * times, so they all put a sample at the same moment.
      */
@@ -179,17 +173,15 @@ final class VlcAudio {
         }
     }
 
-    private void flush() {
-        runSamples = 0;
+    void flush() {
         clear();
-        streams.forEach(Stream::clear);
     }
 
-    /** One stream's share: mono, on VLC's clock, so each read lines up with when the engine will play it. */
+    /** One stream's share: mono, on the playback clock, so each read lines up with when the engine will play it. */
     static final class Stream implements CmsStream {
-        private final VlcAudio audio;
+        private final PlaybackAudio audio;
         private final Streams.Channel channel;
-        /** Mono chunks with the VLC time (microseconds) of their first sample; guarded by itself. */
+        /** Mono chunks with the the decoder time (microseconds) of their first sample; guarded by itself. */
         private final ArrayDeque<Chunk> queue = new ArrayDeque<>();
         private int queuedBytes;
         // Keep recently queued samples so a brief menu pause can rebuild OpenAL's buffers without losing audio.
@@ -232,7 +224,7 @@ final class VlcAudio {
         private byte lastLow;
         private byte lastHigh;
 
-        Stream(VlcAudio audio, Streams.Channel channel) {
+        Stream(PlaybackAudio audio, Streams.Channel channel) {
             this.audio = audio;
             this.channel = channel;
         }
@@ -309,7 +301,7 @@ final class VlcAudio {
         /**
          * Always a full chunk, never waiting (this is the sound engine's thread): the engine keeps a fixed number of
          * reads queued and stops a sound that runs dry. OpenAL's clock says when what it returns will be heard, so
-         * that is when its samples are due on VLC's clock: samples still early wait behind silence, late ones go,
+         * that is when its samples are due on the playback clock: samples still early wait behind silence, late ones go,
          * to the nearest sample at every read, so every stream of the player plays each sample at the same moment
          * whatever happened to it before. Without OpenAL's clock it guesses {@link #QUEUED_MICROS} from now, and only
          * samples off by more than that guess can be are moved.
@@ -325,7 +317,7 @@ final class VlcAudio {
                     return out.flip();
                 }
                 long playsAt = master != Long.MIN_VALUE
-                        ? audio.onSpatialVlcClock(master, spatialQueuedFrames, spatialOutputLatencyMicros)
+                        ? audio.onSpatialClock(master, spatialQueuedFrames, spatialOutputLatencyMicros)
                         : audio.clockMicros.getAsLong() + lead;
                 // Sample-exact alignment: never tolerate up to 1s stale lag across stereo channels!
                 fill(out, playsAt, true);
@@ -336,13 +328,13 @@ final class VlcAudio {
                 return out.flip();
             }
             long heardAt = startAt == 0 ? 0
-                    : audio.onVlcClock(DeviceClock.queueEnd(source, startAt, CHUNK_BYTES / 2));
+                    : audio.onPlaybackClock(DeviceClock.queueEnd(source, startAt, CHUNK_BYTES / 2));
             boolean exact = heardAt != 0;
-            fill(out, exact ? heardAt : Vlc.LIB.libvlc_clock() + QUEUED_MICROS, exact);
+            fill(out, exact ? heardAt : audio.clockMicros.getAsLong() + QUEUED_MICROS, exact);
             return out.clear();
         }
 
-        /** Fills {@code out} with the samples due from {@code playsAt} (VLC's clock, µs) on; see {@link #read}. */
+        /** Fills {@code out} with the samples due from {@code playsAt} (the playback clock, µs) on; see {@link #read}. */
         void fill(ByteBuffer out, long playsAt, boolean exact) {
             synchronized (queue) {
                 long early = exact ? HALF_SAMPLE_MICROS : GUESSED_TOLERANCE_MICROS;
@@ -350,7 +342,7 @@ final class VlcAudio {
                 while (out.hasRemaining()) {
                     Chunk head = queue.peekFirst();
                     if (head == null) {
-                        break; // VLC is behind (loading, paused): silence for the rest
+                        break; // the decoder is behind (loading, paused): silence for the rest
                     }
                     long due = head.pts + headOffset / 2 * 1_000_000L / Pcm.RATE;
                     long at = playsAt + (out.position() / 2) * 1_000_000L / Pcm.RATE;
@@ -363,7 +355,7 @@ final class VlcAudio {
                     } else if (due > at + early) {
                         int gap = Math.max((int) Math.min(out.remaining(), (due - at) * Pcm.RATE / 1_000_000L * 2) & ~1, 2);
                         if (gap <= HOLD_BYTES) {
-                            // OpenAL's clock and VLC's drift a sample apart every second or so: a zero there clicked.
+                            // OpenAL's clock and the playback drift a sample apart every second or so: a zero there clicked.
                             for (int i = 0; i < gap; i += 2) {
                                 out.put(lastLow).put(lastHigh);
                             }

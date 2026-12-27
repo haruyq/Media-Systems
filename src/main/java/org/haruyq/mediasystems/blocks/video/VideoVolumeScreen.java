@@ -7,12 +7,14 @@ import org.haruyq.mediasystems.client.PanelWidgets.Icon;
 import org.haruyq.mediasystems.client.PanelWidgets.IconButton;
 import org.haruyq.mediasystems.client.PanelWidgets.Label;
 import org.haruyq.mediasystems.client.PanelWidgets.ScrollInput;
+import org.haruyq.mediasystems.client.ToolSetup;
 import org.haruyq.mediasystems.lighting.LightingFeature;
 import org.lwjgl.glfw.GLFW;
 
 import net.createmod.catnip.gui.AbstractSimiScreen;
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -62,6 +64,9 @@ final class VideoVolumeScreen extends AbstractSimiScreen {
         });
         revert.setToolTip(Component.translatable("media_systems.display.lighting_revert"));
         addRenderableWidget(revert);
+
+        addRenderableWidget(Button.builder(Component.translatable("media_systems.tools.button"), b -> ToolSetup.open(this))
+                .bounds(x + 29, y + 53, 125, 18).build());
 
         IconButton reset = new IconButton(x + 158, y + 53, Icon.REFRESH);
         reset.withCallback(() -> {

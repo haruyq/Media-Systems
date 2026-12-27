@@ -1,10 +1,3 @@
-// Captures audio on macOS (CoreAudio for microphones, ScreenCaptureKit for app/system loopback)
-// and writes raw PCM (s16le, 48000 Hz, stereo) to stdout for Media Systems screen/sound sharing.
-//   cms-screen-audio list
-//   cms-screen-audio include <pid>
-//   cms-screen-audio exclude <pid>
-//   cms-screen-audio device <device uid>
-//   cms-screen-audio window-pid <cg window id>
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreAudio/CoreAudio.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -13,7 +6,10 @@
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
 #include <algorithm>
+#include "capture.h"
 #include <atomic>
+#include <chrono>
+#include <mutex>
 #include <cmath>
 #include <csignal>
 #include <cstdint>
@@ -33,44 +29,6 @@ constexpr uint32_t kRate = 48000;
 constexpr uint32_t kChannels = 2;
 constexpr size_t kFrameBytes = kChannels * 2;
 constexpr size_t kChunkBytes = 480 * kFrameBytes; // 10 ms
-
-[[noreturn]] void quit(int code, const char *why = nullptr) {
-    static std::atomic<int> exiting{0};
-    if (exiting.exchange(1)) {
-        for (;;) pause();
-    }
-    if (why && *why) {
-        std::fprintf(stderr, "%s\n", why);
-        std::fflush(stderr);
-    }
-    _exit(code);
-}
-
-[[noreturn]] void fail(const char *why) { quit(1, why); }
-
-bool writeAll(int fd, const void *data, size_t size) {
-    const auto *p = static_cast<const uint8_t *>(data);
-    while (size > 0) {
-        ssize_t n = ::write(fd, p, size);
-        if (n < 0) {
-            if (errno == EINTR) continue;
-            return false;
-        }
-        if (n == 0) return false;
-        p += n;
-        size -= static_cast<size_t>(n);
-    }
-    return true;
-}
-
-void watchStdin() {
-    char buf[256];
-    for (;;) {
-        ssize_t n = ::read(STDIN_FILENO, buf, sizeof buf);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) quit(0);
-    }
-}
 
 std::string cfToStd(CFStringRef str) {
     if (!str) return "";
@@ -107,7 +65,7 @@ std::string deviceStringProp(AudioDeviceID dev, AudioObjectPropertySelector sel)
     return out;
 }
 
-int cmdList() {
+int cmdList(Output send) {
     AudioObjectPropertyAddress addr = {
         kAudioHardwarePropertyDevices,
         kAudioObjectPropertyScopeGlobal,
@@ -128,23 +86,46 @@ int cmdList() {
         std::replace(name.begin(), name.end(), '\t', ' ');
         std::replace(name.begin(), name.end(), '\n', ' ');
         std::string line = uid + "\t" + name + "\n";
-        if (!writeAll(STDOUT_FILENO, line.data(), line.size())) return 1;
+        if (!send(line.data(), line.size())) return 1;
     }
     return 0;
 }
 
-void onAudioQueueInput(void *, AudioQueueRef queue, AudioQueueBufferRef buffer,
-                       const AudioTimeStamp *, UInt32, const AudioStreamPacketDescription *) {
-    if (buffer->mAudioDataByteSize > 0) {
-        if (!writeAll(STDOUT_FILENO, buffer->mAudioData, buffer->mAudioDataByteSize)) {
-            quit(0);
+struct Samples {
+    std::mutex lock;
+    std::vector<uint8_t> bytes;
+    std::atomic<bool> failed{false};
+
+    void append(const void *data, size_t count) {
+        auto *first = static_cast<const uint8_t *>(data);
+        std::lock_guard<std::mutex> guard(lock);
+        bytes.insert(bytes.end(), first, first + count);
+        if (bytes.size() > kChunkBytes * 6) bytes.erase(bytes.begin(), bytes.end() - kChunkBytes * 6);
+    }
+
+    void drain(Output send) {
+        std::vector<uint8_t> chunk;
+        while (!failed && send(nullptr, 0)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            {
+                std::lock_guard<std::mutex> guard(lock);
+                bytes.swap(chunk);
+            }
+            if (!chunk.empty() && !send(chunk.data(), chunk.size())) break;
+            chunk.clear();
         }
     }
-    AudioQueueEnqueueBuffer(queue, buffer, 0, nullptr);
+};
+
+void onAudioQueueInput(void *user, AudioQueueRef queue, AudioQueueBufferRef buffer,
+                       const AudioTimeStamp *, UInt32, const AudioStreamPacketDescription *) {
+    auto &samples = *static_cast<Samples *>(user);
+    if (buffer->mAudioDataByteSize) samples.append(buffer->mAudioData, buffer->mAudioDataByteSize);
+    if (AudioQueueEnqueueBuffer(queue, buffer, 0, nullptr) != noErr) samples.failed = true;
 }
 
-int cmdDevice(const char *uidStr) {
-    std::thread(watchStdin).detach();
+int cmdDevice(const char *uidStr, Output send) {
+    Samples samples;
     AudioStreamBasicDescription fmt{};
     fmt.mSampleRate = kRate;
     fmt.mFormatID = kAudioFormatLinearPCM;
@@ -156,10 +137,15 @@ int cmdDevice(const char *uidStr) {
     fmt.mBytesPerPacket = kFrameBytes;
 
     AudioQueueRef queue = nullptr;
-    if (AudioQueueNewInput(&fmt, onAudioQueueInput, nullptr, nullptr, kCFRunLoopCommonModes, 0, &queue) != noErr || !queue)
+    if (AudioQueueNewInput(&fmt, onAudioQueueInput, &samples, nullptr, kCFRunLoopCommonModes, 0, &queue) != noErr || !queue)
         fail("Cannot open macOS audio capture queue");
 
+    struct Device {
+        AudioQueueRef queue;
+        ~Device() { AudioQueueDispose(queue, true); }
+    } device{queue};
     CFStringRef uid = CFStringCreateWithCString(kCFAllocatorDefault, uidStr, kCFStringEncodingUTF8);
+    if (!uid) fail("Invalid device ID");
     OSStatus setErr = AudioQueueSetProperty(queue, kAudioQueueProperty_CurrentDevice, &uid, sizeof(uid));
     CFRelease(uid);
     if (setErr != noErr) fail("No such capture device");
@@ -171,7 +157,8 @@ int cmdDevice(const char *uidStr) {
         AudioQueueEnqueueBuffer(queue, buf, 0, nullptr);
     }
     if (AudioQueueStart(queue, nullptr) != noErr) fail("Cannot start macOS capture device");
-    CFRunLoopRun();
+    samples.drain(send);
+    if (samples.failed) fail("Capture device stopped");
     return 0;
 }
 
@@ -205,7 +192,10 @@ int16_t floatToS16(float f) {
 } // namespace
 
 API_AVAILABLE(macos(13.0))
-@interface CmsAudioOutput : NSObject <SCStreamOutput, SCStreamDelegate>
+@interface CmsAudioOutput : NSObject <SCStreamOutput, SCStreamDelegate> {
+@public
+    Samples samples;
+}
 @end
 
 @implementation CmsAudioOutput
@@ -279,79 +269,75 @@ API_AVAILABLE(macos(13.0))
     }
 
     if (blockBuf) CFRelease(blockBuf);
-    if (!writeAll(STDOUT_FILENO, out.data(), out.size() * sizeof(int16_t))) {
-        quit(0);
-    }
+    samples.append(out.data(), out.size() * sizeof(int16_t));
 }
 
 - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
-    (void)stream;
-    const char *msg = error ? [[error localizedDescription] UTF8String] : "ScreenCaptureKit audio stream stopped";
-    fail(msg ? msg : "ScreenCaptureKit audio stream stopped");
+    samples.failed = true;
 }
 
 @end
 
 namespace {
 
-int cmdLoopback(pid_t targetPid, bool include) {
+int cmdLoopback(pid_t targetPid, bool include, Output send) {
     if (kill(targetPid, 0) != 0 && errno == ESRCH) fail("No such process");
     if (@available(macOS 13.0, *)) {
         if ([SCShareableContent class] == nil) fail("Process audio capture requires macOS 13 or later");
-        std::thread(watchStdin).detach();
-        static SCStream *gStream = nil;
-        static CmsAudioOutput *gOutput = nil;
-        dispatch_queue_t q = dispatch_queue_create("org.haruyq.mediasystems.screen-audio", DISPATCH_QUEUE_SERIAL);
+        dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+        __block SCShareableContent *content = nil;
         [SCShareableContent getShareableContentExcludingDesktopWindows:NO
                                                   onScreenWindowsOnly:NO
-                                                    completionHandler:^(SCShareableContent *content, NSError *error) {
-            if (error || !content || content.displays.count == 0) {
-                const char *msg = error ? [[error localizedDescription] UTF8String]
-                                        : "Screen Recording permission is required for system/app audio capture";
-                fail(msg ? msg : "Cannot access ScreenCaptureKit");
-            }
-            SCDisplay *display = content.displays.firstObject;
-            NSMutableArray<SCRunningApplication *> *matched = [NSMutableArray array];
-            for (SCRunningApplication *app in content.applications) {
-                if (isInProcessTree(app.processID, targetPid)) {
-                    [matched addObject:app];
-                }
-            }
-            SCContentFilter *filter = nil;
-            if (include) {
-                if (matched.count == 0) fail("Target application not found for audio capture");
-                filter = [[SCContentFilter alloc] initWithDisplay:display
-                                            includingApplications:matched
-                                                 exceptingWindows:@[]];
-            } else {
-                filter = [[SCContentFilter alloc] initWithDisplay:display
-                                            excludingApplications:matched
-                                                 exceptingWindows:@[]];
-            }
-            SCStreamConfiguration *cfg = [[SCStreamConfiguration alloc] init];
-            cfg.capturesAudio = YES;
-            cfg.excludesCurrentProcessAudio = !include;
-            cfg.sampleRate = kRate;
-            cfg.channelCount = kChannels;
-            cfg.width = 2;
-            cfg.height = 2;
-            cfg.minimumFrameInterval = CMTimeMake(1, 1);
-
-            gOutput = [[CmsAudioOutput alloc] init];
-            gStream = [[SCStream alloc] initWithFilter:filter configuration:cfg delegate:gOutput];
-            NSError *addErr = nil;
-            if (![gStream addStreamOutput:gOutput type:SCStreamOutputTypeAudio sampleHandlerQueue:q error:&addErr]) {
-                const char *msg = addErr ? [[addErr localizedDescription] UTF8String] : "Cannot attach audio stream output";
-                fail(msg ? msg : "Cannot attach audio stream output");
-            }
-            [gStream startCaptureWithCompletionHandler:^(NSError *startErr) {
-                if (startErr) {
-                    const char *msg = [[startErr localizedDescription] UTF8String];
-                    fail(msg ? msg : "Cannot start ScreenCaptureKit audio capture");
-                }
-            }];
+                                                    completionHandler:^(SCShareableContent *result, NSError *error) {
+            content = result;
+            dispatch_semaphore_signal(ready);
         }];
-        dispatch_main();
+        while (dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 50000000))) {
+            if (!send(nullptr, 0)) return 0;
+        }
+        if (!content.displays.count) fail("Screen Recording permission is required for system/app audio capture");
+        dispatch_queue_t q = dispatch_queue_create("org.haruyq.mediasystems.screen-audio", DISPATCH_QUEUE_SERIAL);
+        SCDisplay *display = content.displays.firstObject;
+        NSMutableArray<SCRunningApplication *> *matched = [NSMutableArray array];
+        for (SCRunningApplication *app in content.applications) {
+            if (isInProcessTree(app.processID, targetPid)) {
+                [matched addObject:app];
+            }
+        }
+        SCContentFilter *filter = nil;
+        if (include) {
+            if (matched.count == 0) fail("Target application not found for audio capture");
+            filter = [[SCContentFilter alloc] initWithDisplay:display
+                                        includingApplications:matched
+                                             exceptingWindows:@[]];
+        } else {
+            filter = [[SCContentFilter alloc] initWithDisplay:display
+                                        excludingApplications:matched
+                                             exceptingWindows:@[]];
+        }
+        SCStreamConfiguration *cfg = [[SCStreamConfiguration alloc] init];
+        cfg.capturesAudio = YES;
+        cfg.excludesCurrentProcessAudio = !include;
+        cfg.sampleRate = kRate;
+        cfg.channelCount = kChannels;
+        cfg.width = 2;
+        cfg.height = 2;
+        cfg.minimumFrameInterval = CMTimeMake(1, 1);
+
+        CmsAudioOutput *output = [[CmsAudioOutput alloc] init];
+        SCStream *stream = [[SCStream alloc] initWithFilter:filter configuration:cfg delegate:output];
+        NSError *addErr = nil;
+        if (![stream addStreamOutput:output type:SCStreamOutputTypeAudio sampleHandlerQueue:q error:&addErr]) {
+            const char *msg = addErr ? [[addErr localizedDescription] UTF8String] : "Cannot attach audio stream output";
+            fail(msg ? msg : "Cannot attach audio stream output");
+        }
+        [stream startCaptureWithCompletionHandler:^(NSError *error) {
+            if (error) output->samples.failed = true;
+        }];
+        output->samples.drain(send);
+        [stream stopCaptureWithCompletionHandler:nil];
+        [stream removeStreamOutput:output type:SCStreamOutputTypeAudio error:nil];
+        if (output->samples.failed) fail("ScreenCaptureKit audio stream stopped");
     } else {
         fail("Process audio capture requires macOS 13 or later");
     }
@@ -361,17 +347,16 @@ int cmdLoopback(pid_t targetPid, bool include) {
 int cmdWindowPid(const char *idStr) {
     char *end = nullptr;
     unsigned long wid = std::strtoul(idStr, &end, 0);
-    if (!*idStr || (end && *end) || wid == 0) return 1;
+    if (!*idStr || (end && *end) || wid == 0) return 0;
     CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, static_cast<CGWindowID>(wid));
-    if (!list) return 1;
-    int rc = 1;
+    if (!list) return 0;
+    int rc = 0;
     if (CFArrayGetCount(list) > 0) {
         auto *dict = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(list, 0));
         auto *num = static_cast<CFNumberRef>(CFDictionaryGetValue(dict, kCGWindowOwnerPID));
         int pid = 0;
         if (num && CFNumberGetValue(num, kCFNumberIntType, &pid) && pid > 0) {
-            std::printf("%d\n", pid);
-            rc = 0;
+            rc = pid;
         }
     }
     CFRelease(list);
@@ -380,15 +365,11 @@ int cmdWindowPid(const char *idStr) {
 
 } // namespace
 
-int main(int argc, char **argv) {
-    std::signal(SIGPIPE, SIG_IGN);
+static int run(const char *mode, const char *target, Output out) {
     @autoreleasepool {
-        std::string cmd = argc >= 2 ? argv[1] : "";
-        if (cmd == "list" && argc == 2) return cmdList();
-        if (cmd == "device" && argc == 3) return cmdDevice(argv[2]);
-        if (cmd == "include" && argc == 3) return cmdLoopback(parsePid(argv[2]), true);
-        if (cmd == "exclude" && argc == 3) return cmdLoopback(parsePid(argv[2]), false);
-        if (cmd == "window-pid" && argc == 3) return cmdWindowPid(argv[2]);
-        fail("Usage: cms-screen-audio list | include <pid> | exclude <pid> | device <uid> | window-pid <id>");
+        if (!strcmp(mode, "list")) return cmdList(out);
+        if (!strcmp(mode, "device")) return cmdDevice(target, out);
+        if (!strcmp(mode, "window-pid")) return cmdWindowPid(target);
+        return cmdLoopback(parsePid(target), !strcmp(mode, "include"), out);
     }
 }

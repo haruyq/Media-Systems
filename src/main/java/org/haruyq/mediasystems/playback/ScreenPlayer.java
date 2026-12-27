@@ -17,13 +17,13 @@ import net.minecraft.client.sounds.AudioStream;
 
 /**
  * A player's shared screen (see DiscUrl#screen), played live as it comes over P2P: its pictures go to a display's
- * texture like a VLC player's (see VideoFrame), its sound to the streams that tap it (see VlcAudio), timed on VLC's
+ * texture like a native player's (see VideoFrame), its sound to the streams that tap it (see PlaybackAudio), timed on the playback
  * clock. Live only: nothing to seek, pause or wait for.
  */
 public final class ScreenPlayer implements NativeAudio.Backend {
     /**
      * How long after it comes in a sample is heard. A stream reads 100 ms at a time about 300 ms ahead of what it plays
-     * (see VlcAudio#read), plus the device's latency: at 450 ms the newest sample was only about 10 ms ahead of what a
+     * (see PlaybackAudio#read), plus the device's latency: at 450 ms the newest sample was only about 10 ms ahead of what a
      * read wanted, so any hitch left the rest of that read silent, at a different moment on each of a stereo pair's
      * streams, and the sound flicked between the left and right speakers. The host holds its video back as long, so
      * picture and sound play together.
@@ -59,8 +59,8 @@ public final class ScreenPlayer implements NativeAudio.Backend {
         opener = opens;
     }
 
-    private final MediaTaps taps = new MediaTaps(() -> Vlc.LIB.libvlc_clock());
-    private final VlcAudio audio = new VlcAudio(taps);
+    private final MediaTaps taps = new MediaTaps(() -> System.nanoTime() / 1000);
+    private final PlaybackAudio audio = new PlaybackAudio(taps);
     @Nullable
     private final VideoFrame frame;
     private final VideoTrackSink pictures = this::picture;
@@ -68,7 +68,7 @@ public final class ScreenPlayer implements NativeAudio.Backend {
     @Nullable
     private Feed feed;
     private volatile boolean released;
-    /** When the next sample is heard (VLC's clock, µs); 0 before the first. WebRTC's audio thread. */
+    /** When the next sample is heard (the player's clock, µs); 0 before the first. WebRTC's audio thread. */
     private long nextPts;
 
     ScreenPlayer(@Nullable Streams.Video video) {
@@ -82,7 +82,7 @@ public final class ScreenPlayer implements NativeAudio.Backend {
 
     @Override
     public boolean drained(AudioStream tap) {
-        return VlcAudio.drained(tap);
+        return PlaybackAudio.drained(tap);
     }
 
     @Override
@@ -133,10 +133,14 @@ public final class ScreenPlayer implements NativeAudio.Backend {
     public void resume() {
     }
 
+    private static boolean recent(long at, long now) {
+        return at != 0 && now - at >= 0 && now - at < 2_000_000_000L;
+    }
+
     @Override
     public boolean recentMedia(long now) {
-        return !released && (VlcPlayer.recent(audio.lastSamples, now, 2_000_000_000L)
-                || frame != null && VlcPlayer.recent(frame.lastPicture, now, 2_000_000_000L));
+        return !released && (recent(audio.lastSamples, now)
+                || frame != null && recent(frame.lastPicture, now));
     }
 
     @Override
@@ -175,7 +179,7 @@ public final class ScreenPlayer implements NativeAudio.Backend {
                 stereo[i * 4 + 1] = stereo[i * 4 + 3] = data[i * 2 + 1];
             }
         }
-        long due = Vlc.LIB.libvlc_clock() + SOUND_DELAY_MICROS;
+        long due = System.nanoTime() / 1000 + SOUND_DELAY_MICROS;
         if (nextPts == 0 || Math.abs(nextPts - due) > RESYNC_MICROS) {
             nextPts = due;
         }

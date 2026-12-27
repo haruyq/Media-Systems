@@ -9,6 +9,25 @@ def mcVer = property('minecraft_version').toString()
 def loader = property('loader').toString()
 def javaVer = Integer.parseInt(property('java_version').toString())
 def isLegacy120 = mcVer == '1.20.1'
+def mediaDistribution = providers.gradleProperty('mediaDistribution').getOrElse('curseforge')
+if (!(mediaDistribution in ['github', 'curseforge'])) {
+    throw new GradleException('mediaDistribution must be github or curseforge')
+}
+
+sourceSets.main.java.srcDir rootProject.file("src/$mediaDistribution/java")
+sourceSets.test.java.srcDir rootProject.file("src/$mediaDistribution/test/java")
+
+def distributionResources = tasks.register('distributionResources') {
+    inputs.property 'distribution', mediaDistribution
+    def destination = layout.buildDirectory.dir('generated/distribution')
+    outputs.dir destination
+    doLast {
+        def marker = destination.get().file('media_systems/distribution.txt').asFile
+        marker.parentFile.mkdirs()
+        marker.setText(mediaDistribution + '\n', 'UTF-8')
+    }
+}
+sourceSets.main.resources.srcDir(files(layout.buildDirectory.dir('generated/distribution')).builtBy(distributionResources))
 
 version = "${mod_version}+mc${mcVer}-${loader}"
 group = mod_group_id
@@ -99,6 +118,66 @@ def bundleWebrtc = tasks.register('bundleWebrtc', Sync) {
     }
 }
 sourceSets.main.resources.srcDir(bundleWebrtc)
+def mediaNatives = rootProject.layout.buildDirectory.dir('media-natives')
+def mediaRun = providers.gradleProperty('mediaRun')
+def stageMedia = rootProject.tasks.findByName('stageMedia') ?: rootProject.tasks.register('stageMedia', Exec) {
+    description = 'Stage the six library sets from a successful Build media libraries workflow (-PmediaRun=run_id).'
+    inputs.property 'runId', mediaRun.orElse('')
+    outputs.dir mediaNatives
+    doFirst {
+        if (!(mediaRun.getOrElse('') ==~ /[0-9]+/)) {
+            throw new GradleException('Pass the Build media libraries workflow run ID with -PmediaRun=run_id')
+        }
+    }
+    commandLine 'gh', 'run', 'download', mediaRun.getOrElse(''), '--repo', 'haruyq/Media-Systems',
+            '--pattern', 'libs-*', '--dir', new File(temporaryDir, mediaRun.getOrElse('')).absolutePath
+    doLast {
+        rootProject.sync {
+            from fileTree(new File(temporaryDir, mediaRun.get())) {
+                include 'libs-*/**'
+            }
+            eachFile { details ->
+                details.relativePath = new RelativePath(true, details.relativePath.segments.drop(1) as String[])
+            }
+            includeEmptyDirs = false
+            into mediaNatives
+        }
+    }
+}
+tasks.named('processResources', ProcessResources).configure {
+    if (mediaRun.isPresent()) dependsOn stageMedia
+    from(mediaNatives) {
+        exclude '**/vlc/**'
+        into 'media_systems/natives'
+    }
+}
+tasks.named('jar').configure {
+    manifest.attributes('Media-Systems-Distribution': mediaDistribution)
+    doFirst {
+        webrtcHashes.keySet().findAll { !it.endsWith('aarch32') }.each { platform ->
+            ['audio', 'ffmpeg'].each { group ->
+                if (!mediaNatives.get().file("$platform/$group/SHA256SUMS").asFile.isFile()) {
+                    throw new GradleException("Missing $platform $group. Run Build media libraries, then build with -PmediaRun=<run ID>.")
+                }
+            }
+        }
+    }
+}
+
+def distributionArchive = layout.buildDirectory.file("libs/${mod_id}-${mod_version}+mc${mcVer}-${loader}.jar")
+def stagedArchive = rootProject.layout.buildDirectory.file("distributions/$mediaDistribution/${mod_id}-${mod_version}+mc${mcVer}-${loader}.jar")
+tasks.register('stageDistribution') {
+    description = 'Build and stage this target for -PmediaDistribution=github|curseforge.'
+    dependsOn tasks.named('build')
+    inputs.file distributionArchive
+    outputs.file stagedArchive
+    doLast {
+        copy {
+            from distributionArchive
+            into stagedArchive.get().asFile.parentFile
+        }
+    }
+}
 
 // Minecraft 26.1's note samples, verified against Mojang's asset index. Cached once in root build dir.
 def noteSounds = [

@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -153,13 +154,8 @@ final class CctvLiveResolver {
         }
         String liveTitle = ch.toUpperCase(Locale.ROOT) + " ライブ";
         Streams.foundTitle(url, liveTitle, null);
-        List<String> options = new ArrayList<>();
-        options.add(":http-user-agent=" + USER_AGENT);
-        options.add(":http-referrer=" + url);
-        if (maxHeight > 0) {
-            options.add(":adaptive-maxheight=" + maxHeight);
-        }
-        return NativeMediaResolver.Prepared.of(stream, true, null, 0, options);
+        return NativeMediaResolver.Prepared.of(stream, true, null, 0,
+                Map.of("user-agent", USER_AGENT, "referer", url)).height(maxHeight);
     }
 
     /** Safely decodes the JSON object after {@code html5VideoData = '}, never executing trailing JavaScript. */

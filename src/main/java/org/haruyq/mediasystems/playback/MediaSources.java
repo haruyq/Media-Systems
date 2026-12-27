@@ -2,6 +2,7 @@ package org.haruyq.mediasystems.playback;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -42,8 +43,70 @@ public final class MediaSources {
         Opened open(URI source, double startSeconds) throws IOException;
     }
 
-    /** What an Opener gives the player: the media, its length in seconds (0 if VLC is to tell) and VLC options for it. */
-    public record Opened(URI media, double duration, List<String> options) {
+    /** A feature's media and initial playback settings. */
+    public static final class Opened {
+        private final NativeMediaResolver.Prepared prepared;
+        private final List<String> options;
+
+        public Opened(URI media, double duration, double startSeconds, int bufferMillis) {
+            prepared = NativeMediaResolver.Prepared.of(media, false, null, duration, Map.of())
+                    .start(startSeconds).buffer(bufferMillis);
+            options = List.of();
+        }
+
+        @Deprecated
+        public Opened(URI media, double duration, List<String> options) {
+            this.options = List.copyOf(options);
+            var value = NativeMediaResolver.Prepared.of(media, false, null, duration, Map.of());
+            Map<String, String> headers = new java.util.LinkedHashMap<>();
+            List<URI> subtitles = new ArrayList<>();
+            for (String option : options) {
+                int split = option.indexOf('=');
+                String name = split < 0 ? option : option.substring(0, split);
+                String content = split < 0 ? "" : option.substring(split + 1);
+                switch (name) {
+                    case ":start-time" -> value = value.start(Double.parseDouble(content));
+                    case ":network-caching", ":live-caching" -> value = value.buffer(Integer.parseInt(content));
+                    case ":adaptive-maxheight" -> value = value.height(Integer.parseInt(content));
+                    case ":http-user-agent" -> headers.put("user-agent", content);
+                    case ":http-referrer" -> headers.put("referer", content);
+                    case ":input-slave" -> {
+                        for (String link : content.split("#")) {
+                            URI uri = URI.create(link);
+                            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+                            if (path.matches(".*\\.(?:vtt|srt|ass|ssa|ttml)")) subtitles.add(uri);
+                            else value = value.audio(uri);
+                        }
+                    }
+                    case ":adaptive-logic", ":rtsp-tcp", ":rtsp-frame-buffer-size" -> {
+                    }
+                    default -> throw new IllegalArgumentException("Unsupported legacy playback setting");
+                }
+            }
+            prepared = new NativeMediaResolver.Prepared(value.uri(), value.audio(), subtitles, headers, value.live(),
+                    value.download(), value.duration(), value.maxHeight(), value.startSeconds(), value.bufferMillis());
+        }
+
+        public URI media() {
+            return prepared.uri();
+        }
+
+        public double duration() {
+            return prepared.duration();
+        }
+
+        public double startSeconds() {
+            return prepared.startSeconds();
+        }
+
+        public int bufferMillis() {
+            return prepared.bufferMillis();
+        }
+
+        @Deprecated
+        public List<String> options() {
+            return options;
+        }
     }
 
     /** {@code kind}'s links open through {@code opener} (as the client starts). */
@@ -98,7 +161,8 @@ public final class MediaSources {
                     throw new IOException("This client can't play this kind of link");
                 }
                 Opened opened = opener.open(uri, startSeconds);
-                yield NativeMediaResolver.Prepared.of(opened.media(), false, null, opened.duration(), opened.options());
+                var prepared = opened.prepared;
+                yield prepared.subtitles(NativeMediaResolver.localSubtitles(prepared.subtitles(), prepared.headers()));
             }
         };
     }
@@ -106,17 +170,15 @@ public final class MediaSources {
     static NativeMediaResolver.Prepared web(URI uri, boolean video, int maxHeight) throws IOException {
         NativeMediaResolver.Prepared asIs = asIs(uri);
         if (asIs != null) {
-            // A live HLS link is told to be live here: VLC took it for a video as long as its playlist, and the
-            // server ended it that far in (see LivePlaylists#isLive).
             return !asIs.live() && uri.getPath().toLowerCase(Locale.ROOT).endsWith(".m3u8") && LivePlaylists.isLive(uri)
-                    ? new NativeMediaResolver.Prepared(uri, true) : asIs;
+                    ? new NativeMediaResolver.Prepared(uri, true).height(maxHeight) : asIs.height(maxHeight);
         }
         if (video) {
             NativeMediaResolver.Prepared kept = VideoCache.get().lookup(uri, maxHeight);
             if (kept != null) {
                 return kept;
             }
-            // Any page yt-dlp knows (see NativeMediaResolver#fetch); one neither it nor the API knows, VLC tries as is.
+            // An unknown page can still be a direct media URL without a recognizable extension.
             try {
                 NativeMediaResolver.Prepared media = NativeMediaResolver.resolve(uri, false, maxHeight);
                 if (!media.live()) {
@@ -125,7 +187,7 @@ public final class MediaSources {
                 return media;
             } catch (IllegalStateException failed) {
                 if (!ProviderUrls.matches(uri)) {
-                    return new NativeMediaResolver.Prepared(uri, false);
+                    return new NativeMediaResolver.Prepared(uri, false).height(maxHeight);
                 }
                 throw new IOException(failed.getMessage());
             }

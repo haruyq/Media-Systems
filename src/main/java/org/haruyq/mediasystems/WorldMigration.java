@@ -145,7 +145,7 @@ public final class WorldMigration {
 
     /**
      * Moves legacy client data/cache/soundfont folders into the {@code media_systems} paths when the new path does not
-     * exist yet, preserving downloaded tools, VLC, caches, MIDI mappings, and custom SoundFonts.
+     * exist yet, preserving installed tools, caches, MIDI mappings, and custom SoundFonts.
      */
     public static void migrateClientDirectories(Path gameDir, Path configDir) {
         for (String legacyId : MediaSystems.LEGACY_IDS) {

@@ -36,8 +36,7 @@ import com.mojang.logging.LogUtils;
  * Displays' videos kept on this computer, so playing one again starts at once and needs no origin: up to the client
  * config's size, the longest unplayed going first. A video streams the first time it plays while yt-dlp downloads a
  * copy, one at a time, after the stream has had a head start; the next video of a disc playing here is fetched ahead
- * the same way (see ClientStreams#play). A copy is the video and its audio as two files, which VLC plays
- * together (no ffmpeg needed), and a {@code .meta} file, written last, naming them; its modified time is when the
+ * the same way (see ClientStreams#play). A copy is the video and its audio as two files, played together on one timeline, and a {@code .meta} file, written last, naming them; its modified time is when the
  * video last played.
  */
 public final class VideoCache {
@@ -85,8 +84,8 @@ public final class VideoCache {
             }
             Files.setLastModifiedTime(meta, FileTime.fromMillis(System.currentTimeMillis()));
             URI media = video.toUri();
-            return NativeMediaResolver.Prepared.of(media, false, null, kept.get("duration").getAsDouble(),
-                    audio == null ? List.of() : List.of(":input-slave=" + audio.toUri().toASCIIString()));
+            return NativeMediaResolver.Prepared.of(media, false, null, kept.get("duration").getAsDouble(), Map.of())
+                    .audio(audio == null ? null : audio.toUri()).height(maxHeight);
         } catch (IOException | RuntimeException unreadable) {
             return null; // played from the origin, as without a cache
         }
@@ -284,7 +283,7 @@ public final class VideoCache {
         try {
             return Math.max(0, Double.parseDouble(text));
         } catch (NumberFormatException unknown) {
-            return 0; // VLC tells, from the file
+            return 0; // The player tells, from the file
         }
     }
 

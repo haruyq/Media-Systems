@@ -6,10 +6,23 @@ on:
   pull_request:
 
 jobs:
+  natives:
+    uses: ./.github/workflows/build-natives.yml
+
   test:
+    needs: natives
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [curseforge, github]
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: libs-*
+          path: build/media-natives
+          merge-multiple: true
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -20,9 +33,11 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
       # Build and unit-test all 4 targets (MC 1.21.1 NeoForge/Fabric + MC 1.20.1 Forge/Fabric).
-      - run: ./gradlew :1.21.1-neoforge:build :1.21.1-fabric:build
-      - run: ./gradlew :1.20.1-forge:build :1.20.1-fabric:build
-      - run: python3 .github/scripts/verify-release.py "$(sed -n 's/^mod_version=//p' gradle.properties)"
+      - run: CMS_NATIVE_TEST=1 ./gradlew :1.21.1-neoforge:stageDistribution :1.21.1-fabric:stageDistribution -PmediaDistribution=${{ matrix.distribution }}
+      - run: ./gradlew :1.20.1-forge:stageDistribution :1.20.1-fabric:stageDistribution -PmediaDistribution=${{ matrix.distribution }}
+      - run: python3 .github/scripts/verify-release.py "$(sed -n 's/^mod_version=//p' gradle.properties)" "${{ matrix.distribution }}"
       # Game tests on the NeoForge CMS ships (no Sable), then Sable's on the one it needs.
       - run: ./gradlew :1.21.1-neoforge:runGameTestServer
+        if: matrix.distribution == 'curseforge'
       - run: ./gradlew :1.21.1-neoforge:runGameTestServer -PsableTests
+        if: matrix.distribution == 'curseforge'

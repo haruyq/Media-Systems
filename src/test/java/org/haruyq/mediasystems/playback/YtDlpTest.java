@@ -23,10 +23,9 @@ class YtDlpTest {
         assertEquals(URI.create("https://cdn.test/master.m3u8"), prepared.uri());
         assertTrue(prepared.live());
         assertEquals(0, prepared.duration(), "a live stream has no length");
-        var options = prepared.options();
-        assertTrue(options.contains(":adaptive-maxheight=1080"));
-        assertTrue(options.contains(":http-user-agent=UA"));
-        assertFalse(options.stream().anyMatch(option -> option.contains("secret")), "cookies never reach VLC");
+        assertEquals(1080, prepared.maxHeight());
+        assertEquals(java.util.Map.of("user-agent", "UA"), prepared.headers());
+        assertNull(prepared.audio(), "the master already includes its audio group");
     }
 
     @Test
@@ -39,7 +38,7 @@ class YtDlpTest {
         var prepared = YtDlp.prepare(info, 0);
         assertEquals(URI.create("https://cdn.test/v.webm"), prepared.uri());
         assertFalse(prepared.live());
-        assertTrue(prepared.options().contains(":input-slave=https://cdn.test/a.webm"));
+        assertEquals(URI.create("https://cdn.test/a.webm"), prepared.audio());
     }
 
     @Test
@@ -49,7 +48,7 @@ class YtDlpTest {
                  "duration": 177, "is_live": false}
                 """).getAsJsonObject(), 0);
         assertEquals(URI.create("https://cdn.test/f.mp4"), prepared.uri());
-        assertEquals(177, prepared.duration(), "known on demand: not taken for live while VLC has no length yet");
+        assertEquals(177, prepared.duration(), "known on demand: not taken for live while the player has no length yet");
     }
 
     @Test
@@ -62,8 +61,8 @@ class YtDlpTest {
         assertEquals(URI.create("https://cdn.test/a.m3u8"), prepared.uri(), "the master would fetch the video too");
         assertEquals(228, prepared.duration());
         assertFalse(prepared.live());
-        assertTrue(prepared.options().contains(":http-user-agent=UA"));
-        assertFalse(prepared.options().stream().anyMatch(option -> option.contains("secret")));
+        assertEquals(java.util.Map.of("user-agent", "UA"), prepared.headers());
+        assertNull(prepared.audio());
     }
 
     @Test

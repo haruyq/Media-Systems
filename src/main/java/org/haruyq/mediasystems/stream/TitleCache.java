@@ -182,7 +182,7 @@ public final class TitleCache {
         }
     }
 
-    /** Updates the cached duration of an already-cached title row (called when a listener's VLC reports length). */
+    /** Updates the cached duration of an already-cached title row (called when a listener's the player reports length). */
     static void putDuration(String url, double duration) {
         if (!MediaItem.plausibleLength(duration)) {
             return;

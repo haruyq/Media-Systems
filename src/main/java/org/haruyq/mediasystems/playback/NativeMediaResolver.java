@@ -6,7 +6,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +14,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,16 +28,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
 
-/** Resolves media per-client (built-in TVer/CCTV resolvers and local yt-dlp); VLC connects directly to origin. */
+/** Resolves media per-client (built-in TVer/CCTV resolvers and local yt-dlp). */
 final class NativeMediaResolver {
-    /** The client's HTTP client for resolving, caching, and bounded SIDX probes. */
+    /** The client's HTTP client for resolving, caching, and bounded subtitle downloads. */
     static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL).build();
     private static final int PROBE_LIMIT = 2 * 1024 * 1024;
     /**
      * How long a resolution is reused: walking in and out of a jukebox's range, a restart, or another jukebox playing
-     * the same disc then skip the API and the SIDX probes. ponytail: one fixed lifetime, well inside what the origins
-     * sign URLs for; read each URL's own expiry if a cached one is ever refused (VLC failing also drops it, see forget).
+     * the same disc then skip resolution. A failed playback also drops it (see forget).
      */
     static final long CACHE_NANOS = 3 * 60 * 1_000_000_000L;
     // ponytail: expired entries go only when their key is asked for again; sweep them in resolve if that grows.
@@ -44,31 +44,53 @@ final class NativeMediaResolver {
     /**
      * {@code download}: the headers to fetch {@code uri} with, when it is a record's whole audio in one file.
      * {@code duration}: the length in seconds, when the resolver knows it is a video on demand that long (yt-dlp);
-     * 0 leaves VLC to tell, from what it can see once it opens it (see NativeAudio#classifyLive).
+     * 0 leaves the player to tell once it opens it (see NativeAudio#classifyLive).
      */
-    record Prepared(URI uri, boolean live, @Nullable Map<String, String> download, double duration, List<String> options) {
+    record Prepared(URI uri, @Nullable URI audio, List<URI> subtitles, Map<String, String> headers, boolean live,
+                    @Nullable Map<String, String> download, double duration, int maxHeight, double startSeconds,
+                    int bufferMillis) {
+        Prepared {
+            subtitles = List.copyOf(subtitles);
+            headers = Map.copyOf(headers);
+            download = download == null ? null : Map.copyOf(download);
+            if (!Double.isFinite(duration) || duration < 0 || !Double.isFinite(startSeconds) || startSeconds < 0
+                    || maxHeight < 0 || bufferMillis < 0) {
+                throw new IllegalArgumentException("Invalid playback settings");
+            }
+            NativeMedia.checkHeaders(headers);
+        }
+
         Prepared(URI uri, boolean live) {
-            this(uri, live, null, 0, defaults(List.of()));
+            this(uri, null, List.of(), Map.of(), live, null, 0, 0, 0, 1000);
         }
 
-        /** {@code resolved}: the VLC options the resolver found it needs (origin headers, captions), on top of CMS's own. */
         static Prepared of(URI uri, boolean live, @Nullable Map<String, String> download, double duration,
-                           List<String> resolved) {
-            return new Prepared(uri, live, download, duration, defaults(resolved));
+                           Map<String, String> headers) {
+            return new Prepared(uri, null, List.of(), headers, live, download, duration, 0, 0, 1000);
         }
 
-        /** An RTSP stream (see MediaKind#RTSP), live: over TCP, with little buffered, as a camera is watched. */
         static Prepared rtsp(URI uri) {
-            return of(uri, true, null, 0, List.of(":network-caching=200", ":live-caching=200", ":rtsp-tcp",
-                    // Allocation size, not a time buffer: accommodates large high-resolution I-frames.
-                    ":rtsp-frame-buffer-size=4194304"));
+            return new Prepared(uri, true).buffer(200);
         }
 
-        private static List<String> defaults(List<String> resolved) {
-            List<String> options = new ArrayList<>();
-            options.add(":adaptive-logic=highest");
-            options.addAll(resolved);
-            return List.copyOf(options);
+        Prepared audio(@Nullable URI value) {
+            return new Prepared(uri, value, subtitles, headers, live, download, duration, maxHeight, startSeconds, bufferMillis);
+        }
+
+        Prepared subtitles(List<URI> value) {
+            return new Prepared(uri, audio, value, headers, live, download, duration, maxHeight, startSeconds, bufferMillis);
+        }
+
+        Prepared height(int value) {
+            return new Prepared(uri, audio, subtitles, headers, live, download, duration, value, startSeconds, bufferMillis);
+        }
+
+        Prepared start(double value) {
+            return new Prepared(uri, audio, subtitles, headers, live, download, duration, maxHeight, value, bufferMillis);
+        }
+
+        Prepared buffer(int value) {
+            return new Prepared(uri, audio, subtitles, headers, live, download, duration, maxHeight, startSeconds, value);
         }
     }
     private record Key(URI source, boolean audioOnly, int maxHeight) {}
@@ -104,7 +126,7 @@ final class NativeMediaResolver {
         }
     }
 
-    /** Forgets what {@code source} resolved to, so the next play resolves it again (VLC could not open it). */
+    /** Forgets what {@code source} resolved to, so the next play resolves it again. */
     static void forget(URI source) {
         CACHE.keySet().removeIf(key -> key.source().equals(source));
     }
@@ -139,7 +161,7 @@ final class NativeMediaResolver {
                 && !NativeMedia.text(response.getAsJsonObject("video"), "kind", "").equals("muxed")
                 && response.has("audio") && !response.getAsJsonArray("audio").isEmpty()) {
             // A record plays no video, and only the chosen language (the API lists it first): one audio track opens
-            // directly, with no SIDX probe, and can be kept (see AudioCache).
+            // directly, and can be kept (see AudioCache).
             response = response.deepCopy();
             response.remove("video");
             JsonArray chosen = new JsonArray();
@@ -148,14 +170,16 @@ final class NativeMediaResolver {
         }
         if (response.has("available_at")) awaitAvailable(response.get("available_at").getAsDouble());
         List<JsonObject> tracks = NativeMedia.tracks(response);
-        List<String> options = new ArrayList<>(NativeMedia.httpOptions(tracks));
+        Map<String, String> headers = NativeMedia.httpHeaders(tracks);
         boolean live = response.has("live") && response.get("live").getAsBoolean();
         URI media;
+        URI audio = null;
         Map<String, String> download = null;
         if (hasManifest) {
             JsonObject manifest = response.getAsJsonObject("manifest");
             if (!NativeMedia.text(manifest, "type", "").equals("hls")) throw new IOException("Unsupported native manifest");
             String content = NativeMedia.text(manifest, "content", "");
+            checkManifest(content);
             media = manifest(live ? LivePlaylists.serve(content, NativeMedia.httpHeaders(tracks)) : content, ".m3u8");
         } else if (tracks.size() == 1 || tracks.stream().anyMatch(t -> NativeMedia.text(t, "kind", "").equals("muxed"))) {
             if (tracks.isEmpty()) throw new IOException("The source has no playable tracks");
@@ -164,20 +188,21 @@ final class NativeMediaResolver {
                 download = NativeMedia.httpHeaders(tracks);
             }
         } else {
-            for (JsonObject track : tracks) ensureIndex(track);
-            media = manifest(NativeMedia.dash(response), ".mpd");
+            if (tracks.isEmpty()) throw new IOException("The source has no playable tracks");
+            media = NativeMedia.origin(tracks.get(0));
+            if (!NativeMedia.text(tracks.get(0), "kind", "").equals("audio")) {
+                audio = NativeMedia.origin(tracks.get(1));
+            }
         }
-        if (!audioOnly) attachSubtitles(response, options);
-        // The API's length: VLC has none for an HLS playlist until it has played a little, and without one a track
-        // counts as live, never sought to where its listeners are (a tape played on, a paused disc) nor kept there.
         double duration = !live && response.has("duration") && response.get("duration").isJsonPrimitive()
                 ? response.get("duration").getAsDouble() : 0;
-        return Prepared.of(media, live, download, Double.isFinite(duration) && duration > 0 ? duration : 0, options);
+        return Prepared.of(media, live, download, Double.isFinite(duration) && duration > 0 ? duration : 0, headers)
+                .audio(audio).subtitles(audioOnly ? List.of() : subtitles(response));
     }
 
     /**
      * Waits until {@code availableAt} (Unix seconds; 0 for now): YouTube serves a page's media only once its pre-roll
-     * ad would have played, and VLC opening it before then stalled silent for good. Within what the server waits for
+     * ad would have played. Within what the server waits for
      * its listeners to load a track (see Streams#MAX_LOAD_TICKS), leaving room to open it.
      */
     static void awaitAvailable(double availableAt) throws IOException, InterruptedException {
@@ -194,17 +219,51 @@ final class NativeMediaResolver {
         return file.toUri();
     }
 
-    private static void attachSubtitles(JsonObject response, List<String> options) throws IOException, InterruptedException {
-        if (!response.has("subtitles")) return;
-        List<String> slaves = new ArrayList<>();
-        long deadline = System.nanoTime() + 5_000_000_000L;
+    static void checkManifest(String content) throws IOException {
+        if (content.length() > 1_048_576 || !content.startsWith("#EXTM3U")) {
+            throw new IOException("Invalid native HLS manifest");
+        }
+        Pattern references = Pattern.compile("\\bURI=\"([^\"]*)\"");
+        for (String line : content.split("\\r?\\n")) {
+            if (line.isBlank()) continue;
+            if (!line.startsWith("#")) {
+                mediaReference(line.strip());
+            } else {
+                var matcher = references.matcher(line);
+                while (matcher.find()) mediaReference(matcher.group(1));
+                if (Pattern.compile("(?i)\\bURI\\s*=").matcher(matcher.replaceAll("")).find()) {
+                    throw new IOException("Invalid native HLS reference");
+                }
+            }
+        }
+    }
+
+    private static void mediaReference(String link) throws IOException {
+        try {
+            URI uri = URI.create(link);
+            if (uri.getHost() == null || uri.getRawUserInfo() != null
+                    || !("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+                throw new IOException("Invalid native HLS reference");
+            }
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid native HLS reference");
+        }
+    }
+
+    private static List<URI> subtitles(JsonObject response) throws IOException, InterruptedException {
+        return subtitles(response, System.nanoTime() + 5_000_000_000L);
+    }
+
+    private static List<URI> subtitles(JsonObject response, long deadline) throws IOException, InterruptedException {
+        if (!response.has("subtitles")) return List.of();
+        List<URI> subtitles = new ArrayList<>();
         int attempts = 0;
         for (var entry : response.getAsJsonArray("subtitles")) {
             if (++attempts > 8 || System.nanoTime() >= deadline) break;
             try {
                 JsonObject subtitle = entry.getAsJsonObject();
                 String format = NativeMedia.text(subtitle,"format", "");
-                String suffix = switch (format) { case "bilibili_json" -> ".vtt"; case "vtt", "srt", "ass", "ssa", "ttml" -> "." + format; default -> null; };
+                String suffix = switch (format) { case "bilibili_json" -> ".vtt"; case "ttml" -> ".ass"; case "vtt", "srt", "ass", "ssa" -> "." + format; default -> null; };
                 if (suffix == null) continue;
                 HttpRequest.Builder request = HttpRequest.newBuilder(NativeMedia.origin(subtitle))
                         .timeout(Duration.ofMillis(Math.max(1,Math.min(2000,(deadline-System.nanoTime())/1_000_000))));
@@ -216,30 +275,57 @@ final class NativeMediaResolver {
                 if (body.length >= PROBE_LIMIT) continue;
                 String content = new String(body, StandardCharsets.UTF_8);
                 if (format.equals("bilibili_json")) content = NativeMedia.bilibiliVtt(content);
-                slaves.add(manifest(content, suffix).toASCIIString());
+                if (format.equals("ttml")) content = NativeMedia.ttmlAss(content);
+                subtitles.add(manifest(content, suffix));
             } catch (IOException | RuntimeException failure) {
                 // Missing optional captions must not restart or interrupt the video.
             }
         }
-        if (!slaves.isEmpty()) options.add(":input-slave=" + String.join("#", slaves));
+        return subtitles;
     }
 
-    private static void ensureIndex(JsonObject track) throws IOException, InterruptedException {
-        if (track.has("segment_list")) return;
-        URI origin = NativeMedia.origin(track);
-        HttpRequest.Builder request = HttpRequest.newBuilder(origin).timeout(Duration.ofSeconds(20))
-                .header("Range", "bytes=0-262143");
-        if (track.has("headers")) track.getAsJsonObject("headers").entrySet().forEach(entry -> {
-            String name = entry.getKey();
-            // Unlike VLC, the probe can send Origin too.
-            if (NativeMedia.forwarded(name) || name.equalsIgnoreCase("Origin"))
-                request.header(name, entry.getValue().getAsString());
-        });
-        byte[] body = probe(request.build(), 200, 206);
-        long[] range = sidx(body);
-        track.addProperty("index_range", range[0] + "-" + range[1]);
-        track.addProperty("init_range", "0-" + (range[0] - 1));
-        track.add("segment_list", NativeMedia.segmentList(body, range[0], range[1]));
+    static List<URI> localSubtitles(List<URI> sources, Map<String, String> headers) throws IOException {
+        List<URI> local = new ArrayList<>();
+        long deadline = System.nanoTime() + 5_000_000_000L;
+        for (URI source : sources.stream().limit(8).toList()) {
+            if (System.nanoTime() >= deadline) break;
+            String path = source.getPath() == null ? "" : source.getPath().toLowerCase(Locale.ROOT);
+            String format = path.substring(path.lastIndexOf('.') + 1);
+            if ("file".equalsIgnoreCase(source.getScheme()) && source.getAuthority() == null) {
+                try {
+                    if (!Files.isRegularFile(Path.of(source))) continue;
+                    if (format.equals("ttml")) {
+                        try (InputStream input = Files.newInputStream(Path.of(source))) {
+                            byte[] bytes = input.readNBytes(PROBE_LIMIT);
+                            if (bytes.length < PROBE_LIMIT) {
+                                local.add(manifest(NativeMedia.ttmlAss(new String(bytes, StandardCharsets.UTF_8)), ".ass"));
+                            }
+                        }
+                    } else {
+                        local.add(source);
+                    }
+                } catch (IOException | IllegalArgumentException invalid) {
+                }
+            } else {
+                JsonObject response = new JsonObject();
+                JsonArray remote = new JsonArray();
+                JsonObject subtitle = new JsonObject();
+                subtitle.addProperty("url", source.toASCIIString());
+                subtitle.addProperty("format", format);
+                JsonObject forwarded = new JsonObject();
+                headers.forEach(forwarded::addProperty);
+                subtitle.add("headers", forwarded);
+                remote.add(subtitle);
+                response.add("subtitles", remote);
+                try {
+                    local.addAll(subtitles(response, deadline));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Caption loading was interrupted");
+                }
+            }
+        }
+        return List.copyOf(local);
     }
 
     /**
@@ -254,23 +340,5 @@ final class NativeMediaResolver {
             }
             return in.readNBytes(PROBE_LIMIT);
         }
-    }
-
-    static long[] sidx(byte[] bytes) throws IOException {
-        ByteBuffer data = ByteBuffer.wrap(bytes);
-        while (data.remaining() >= 8) {
-            int offset = data.position();
-            long size = Integer.toUnsignedLong(data.getInt());
-            int type = data.getInt();
-            int header = 8;
-            if (size == 1) {
-                if (data.remaining() < 8) break;
-                size = data.getLong(); header = 16;
-            }
-            if (size < header || size > bytes.length - offset) break;
-            if (type == 0x73696478 && offset > 0) return new long[] {offset, offset + size - 1};
-            data.position((int)(offset + size));
-        }
-        throw new IOException("Origin did not provide a bounded MP4 segment index");
     }
 }

@@ -23,16 +23,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Verifies that separate LEFT and RIGHT VLC streams sharing one {@link VlcAudio} stay locked to
+ * Verifies that separate LEFT and RIGHT decoded streams sharing one {@link PlaybackAudio} stay locked to
  * 0-sample phase alignment in {@link SpatialAudioMixer} even when one side starts late (after walking
  * away and returning) or pauses & resumes via Tier 0 virtualization.
  */
-final class VlcSpatialSyncTest {
+final class SpatialPlaybackSyncTest {
 
     @Test
     void lateJoiningAndResumedRightChannelLocksToZeroSampleOffset() throws Exception {
-        long[] vlcClockMicros = { 10_000_000L };
-        VlcAudio vlc = new VlcAudio(new MediaTaps(() -> vlcClockMicros[0]), () -> vlcClockMicros[0]);
+        long[] clockMicros = { 10_000_000L };
+        PlaybackAudio audio = new PlaybackAudio(new MediaTaps(() -> clockMicros[0]), () -> clockMicros[0]);
 
         SpatialAudioMixer mixer = new SpatialAudioMixer();
         mixer.configure(16, 8, false, 40f, 0f);
@@ -49,14 +49,14 @@ final class VlcSpatialSyncTest {
                 Speakers.Channel.MIX, SoundSource.RECORDS, 1.0f, 64f, false, false, true);
         mixer.updateSchedule(null, true);
 
-        CmsStream streamL = (CmsStream) vlc.open(Streams.Channel.LEFT);
+        CmsStream streamL = (CmsStream) audio.open(Streams.Channel.LEFT);
         CmsStream streamR = null;
 
         int block = MasterAudioOutput.BLOCK_FRAMES; // 480 frames = 10 ms
         int chunk = 960; // 20 ms
         long outLatencyMicros = 30_000L;
-        // VLC delivers decoded stereo audio ~240 ms ahead of vlcClockMicros
-        long vlcProducePts = vlcClockMicros[0] + 20_000L;
+        // decoded delivers decoded stereo audio ~240 ms ahead of clockMicros
+        long producePts = clockMicros[0] + 20_000L;
         long sampleIndex = 0;
 
         float[] outL = new float[block], outR = new float[block];
@@ -66,12 +66,12 @@ final class VlcSpatialSyncTest {
 
         // Run 120 blocks (1.2 s):
         // - Blocks 0..34  : ONLY LEFT is open (simulating walking out of range of the far RIGHT speaker)
-        // - Block 35      : RIGHT joins late on the same VlcAudio (simulating returning!)
+        // - Block 35      : RIGHT joins late on the same PlaybackAudio (simulating returning!)
         // - Blocks 70..84 : RIGHT is virtualized by Tier 0 (paused), then resumes at block 85
         // - Blocks 90..119: Record rendered stereo L & R and verify 0-sample cross-correlation lag!
         for (int b = 0; b < 120; b++) {
-            // Feed VLC stereo audio (a sharp repeating chirp/impulse pattern every 240 samples -> unambiguous lag!)
-            while (vlcProducePts < vlcClockMicros[0] + 240_000L) {
+            // Feed decoded stereo audio (a sharp repeating chirp/impulse pattern every 240 samples -> unambiguous lag!)
+            while (producePts < clockMicros[0] + 240_000L) {
                 byte[] stereo = new byte[block * 4];
                 for (int i = 0; i < block; i++) {
                     long sIdx = sampleIndex++;
@@ -87,12 +87,12 @@ final class VlcSpatialSyncTest {
                     stereo[off + 2] = (byte) s16;
                     stereo[off + 3] = (byte) (s16 >> 8);
                 }
-                vlc.offer(stereo, block, vlcProducePts);
-                vlcProducePts += block * 1_000_000L / Pcm.RATE;
+                audio.offer(stereo, block, producePts);
+                producePts += block * 1_000_000L / Pcm.RATE;
             }
 
             if (b == 35) {
-                streamR = (CmsStream) vlc.open(Streams.Channel.RIGHT);
+                streamR = (CmsStream) audio.open(Streams.Channel.RIGHT);
             }
             if (b == 70) {
                 nodeR.setVirtualized(true);
@@ -108,7 +108,7 @@ final class VlcSpatialSyncTest {
             }
 
             mixer.renderBlock(outL, outR, block);
-            vlcClockMicros[0] += block * 1_000_000L / Pcm.RATE;
+            clockMicros[0] += block * 1_000_000L / Pcm.RATE;
 
             if (b >= 90 && recCursor + block <= recL.length) {
                 System.arraycopy(outL, 0, recL, recCursor, block);

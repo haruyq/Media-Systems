@@ -473,7 +473,7 @@ public final class Streams {
      * player that emitter sent it to. While its source's track loads, that is once every listener has it (see
      * Load#open); once it plays, at once, from how far in it is now: a player that took longer to download it, or joined
      * later, catches up there (see StreamPackets.SyncAtBlock). {@code duration} is the track's length as that
-     * player's VLC sees it (0 if unknown, or live): it stands in for the API's, for tracks the API can't tell the
+     * player's the player sees it (0 if unknown, or live): it stands in for the API's, for tracks the API can't tell the
      * length of (pages only yt-dlp knows), so a Blu-ray player moves on when they end.
      */
     public static void started(ServerPlayer player, BlockPos pos, float duration) {

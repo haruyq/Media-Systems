@@ -59,6 +59,9 @@ public final class DiscReaders {
                 throw new IOException("A disc reader extension returned a disc CMS did not open");
             }
         }
+        if ((ffmpeg.isBlank() || ffmpeg.equals("ffmpeg")) && (ffprobe.isBlank() || ffprobe.equals("ffprobe"))) {
+            return DiscSource.open("", "", path, title);
+        }
         var tools = DiscTools.ensure(directory, ffmpeg, ffprobe, downloading);
         return DiscSource.open(tools.ffmpeg(), tools.ffprobe(), path, title);
     }

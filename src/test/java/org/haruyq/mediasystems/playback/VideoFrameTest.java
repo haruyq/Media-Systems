@@ -4,11 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 
 import com.sun.jna.Memory;
-import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import org.junit.jupiter.api.Test;
 
-class VlcFrameTest {
+class VideoFrameTest {
     @Test
     void publishesTheWaitingPictureWhenTheReaderFinishes() throws Exception {
         try (Pictures pictures = new Pictures()) {
@@ -49,18 +48,29 @@ class VlcFrameTest {
         }
     }
 
-    private static final class Pictures implements AutoCloseable {
-        final VideoFrame frame = new VideoFrame(new MediaTaps(() -> 0));
-        final Memory planes = new Memory(Native.POINTER_SIZE);
-
-        Pictures() {
-            try (Memory width = new Memory(4); Memory height = new Memory(4); Memory chroma = new Memory(4);
-                 Memory pitches = new Memory(4); Memory lines = new Memory(4)) {
-                width.setInt(0, 1);
-                height.setInt(0, 1);
-                assertEquals(1, frame.setup.invoke(null, chroma, width, height, pitches, lines));
+    @Test
+    void nativePicturesAreCopiedBeforeTheirSourceIsReused() {
+        try (Pictures pictures = new Pictures(); Memory source = new Memory(8)) {
+            source.setInt(0, 1);
+            source.setInt(4, 2);
+            pictures.frame.put(source, 2, 1);
+            source.clear();
+            VideoFrame.Picture picture = pictures.frame.beginRead();
+            assertNotNull(picture);
+            try {
+                assertEquals(2, picture.width());
+                assertEquals(1, picture.height());
+                assertEquals(1, picture.pixels().getInt(0));
+                assertEquals(2, picture.pixels().getInt(4));
+            } finally {
+                pictures.frame.endRead();
             }
         }
+    }
+
+    private static final class Pictures implements AutoCloseable {
+        final VideoFrame frame = new VideoFrame(new MediaTaps(() -> 0));
+        Memory target;
 
         void picture(int value) {
             lock(value);
@@ -69,16 +79,17 @@ class VlcFrameTest {
         }
 
         void lock(int value) {
-            frame.lock.invoke(null, planes);
-            planes.getPointer(0).setInt(0, value);
+            target = frame.beginWrite(1, 1);
+            assertNotNull(target);
+            target.setInt(0, value);
         }
 
         void unlock() {
-            frame.unlock.invoke(null, null, planes);
+            frame.endWrite();
         }
 
         void display() {
-            frame.display.invoke(null, null);
+            frame.publish();
         }
 
         /** Starts reading the latest picture, as the render thread does. */
@@ -102,7 +113,6 @@ class VlcFrameTest {
         @Override
         public void close() {
             frame.freePictures();
-            planes.close();
         }
     }
 }

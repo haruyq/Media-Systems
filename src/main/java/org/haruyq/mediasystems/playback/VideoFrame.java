@@ -1,8 +1,5 @@
 package org.haruyq.mediasystems.playback;
 
-import static org.haruyq.mediasystems.playback.Vlc.LIB;
-
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.haruyq.mediasystems.MediaSystems;
@@ -18,7 +15,6 @@ import org.lwjgl.opengl.GL30;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.sun.jna.Memory;
 import com.sun.jna.Pointer;
-import com.sun.jna.ptr.IntByReference;
 
 import dev.onvoid.webrtc.media.FourCC;
 import dev.onvoid.webrtc.media.video.VideoBufferConverter;
@@ -29,9 +25,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
- * A native player's pictures, RGBA, which VLC writes into memory of ours and the render thread copies into a texture
- * (see {@link #texture}). Two pictures: VLC writes into the back one while the render thread copies the other,
- * the last VLC finished, without holding {@link #guard}, so neither waits on the other's copy.
+ * A native player's pictures, RGBA, copied into owned memory and uploaded by the render thread into a texture
+ * (see {@link #texture}). Two pictures: the decoder writes into the back one while the render thread copies the other,
+ * the latest completed picture, without holding {@link #guard}, so neither waits on the other's copy.
  */
 public final class VideoFrame {
     private static final AtomicInteger IDS = new AtomicInteger();
@@ -40,18 +36,18 @@ public final class VideoFrame {
     /** Held by Java while it writes a picture (see #put); close waits it out, and none is written after. */
     private final Object writer = new Object();
     private boolean closed;
-    /** Guarded by guard: buffers[back] is VLC's to write, the other holds the latest picture. */
+    /** Guarded by guard: buffers[back] is for the decoder to write, the other holds the latest picture. */
     private final Memory[] buffers = new Memory[2];
     private int back;
     private int width;
     private int height;
-    /** VLC is between lock and unlock, writing a picture. */
+    /** A decoded picture is being copied into the back buffer. */
     private boolean writing;
     /** The render thread is copying the latest picture into a texture; it stays where it is till done. */
     private boolean reading;
-    /** VLC finished a picture while reading: it's still in the back buffer, swapped in once the copy is done. */
+    /** The decoder finished a picture while reading: it's still in the back buffer, swapped in once the copy is done. */
     private boolean missed;
-    /** A picture VLC finished that the texture doesn't have yet. */
+    /** A picture the decoder finished that the texture doesn't have yet. */
     private volatile boolean fresh;
     /**
      * On the render thread. Two textures taking turns: a new picture goes into the one not drawn last frame, so
@@ -76,19 +72,6 @@ public final class VideoFrame {
     VideoFrame(MediaTaps taps) {
         this.taps = taps;
     }
-
-    // Held here: VLC calls them as long as it plays.
-    final Vlc.VideoSetup setup = (opaque, chroma, width, height, pitches, lines) -> {
-        int w = width.getInt(0);
-        int h = height.getInt(0);
-        if (w <= 0 || h <= 0) {
-            return 0;
-        }
-        chroma.write(0, "RGBA".getBytes(StandardCharsets.US_ASCII), 0, 4);
-        pitches.setInt(0, w * 4);
-        lines.setInt(0, h);
-        return resize(w, h) ? 1 : 0;
-    };
 
     /** New pictures are {@code w} by {@code h}: both buffers are made that size, once the render thread is done. */
     private boolean resize(int w, int h) {
@@ -119,53 +102,65 @@ public final class VideoFrame {
     }
 
     /**
-     * A picture WebRTC decoded or captured (a screen share's, see ScreenPlayer), converted into the back buffer as VLC
-     * would write one; only valid during the call that hands it over.
+     * A picture WebRTC decoded or captured (a screen share's, see ScreenPlayer), converted into the back buffer; only valid during the call that hands it over.
      */
     public void put(dev.onvoid.webrtc.media.video.VideoFrame picture) {
         int w = picture.buffer.getWidth(), h = picture.buffer.getHeight();
         synchronized (writer) {
-            if (closed) {
+            Memory target = beginWrite(w, h);
+            if (target == null) {
                 return;
             }
-            Memory target;
-            synchronized (guard) {
-                if ((w != width || h != height || buffers[back] == null) && !resize(w, h)) {
-                    return;
-                }
-                missed = false;
-                writing = true;
-                target = buffers[back];
-            }
             try {
-                // libyuv's ABGR is R, G, B, A in memory, as VLC's RGBA is.
                 VideoBufferConverter.convertFromI420(picture.buffer, target.getByteBuffer(0, (long) w * h * 4), FourCC.ABGR);
             } catch (Exception failed) {
-                // ponytail: a picture that won't convert is skipped, its buffer as it was; log it if that ever shows
-            } finally {
-                synchronized (guard) {
-                    writing = false;
-                }
+                endWrite();
+                return;
             }
-            display.invoke(null, null);
+            endWrite();
+            publish();
         }
     }
-    final Vlc.VideoLock lock = (opaque, planes) -> {
+
+    void put(Pointer rgba, int w, int h) {
+        synchronized (writer) {
+            Memory target = beginWrite(w, h);
+            if (target == null) {
+                return;
+            }
+            try {
+                long size = (long) w * h * 4;
+                target.getByteBuffer(0, size).put(rgba.getByteBuffer(0, size));
+            } finally {
+                endWrite();
+            }
+            publish();
+        }
+    }
+
+    @Nullable
+    Memory beginWrite(int w, int h) {
         synchronized (guard) {
+            if (closed || w <= 0 || h <= 0 || (long) w * h > Integer.MAX_VALUE / 4
+                    || ((w != width || h != height || buffers[back] == null) && !resize(w, h))) {
+                return null;
+            }
             missed = false;
             writing = true;
-            planes.setPointer(0, buffers[back]);
+            shownWidth = w;
+            shownHeight = h;
+            return buffers[back];
         }
-        return null;
-    };
-    final Vlc.VideoUnlock unlock = (opaque, picture, planes) -> {
+    }
+
+    void endWrite() {
         synchronized (guard) {
             writing = false;
         }
-    };
-    final Vlc.VideoDisplay display = (opaque, picture) -> {
-        long now = System.nanoTime();
-        lastPicture = now;
+    }
+
+    void publish() {
+        lastPicture = System.nanoTime();
         synchronized (guard) {
             Memory written = buffers[back];
             if (written == null) {
@@ -179,9 +174,9 @@ public final class VideoFrame {
             }
             offer(written);
         }
-    };
+    }
 
-    /** Offers its taps the picture VLC just wrote into {@code written}; under guard. */
+    /** Offers its taps the picture the decoder just wrote into {@code written}; under guard. */
     private void offer(Memory written) {
         taps.picture(width, height, index -> {
             long at = (long) index * 4;
@@ -203,13 +198,13 @@ public final class VideoFrame {
         return shown();
     }
 
-    /** A picture VLC finished, {@code width} by {@code height} RGBA pixels. */
+    /** A picture the decoder finished, {@code width} by {@code height} RGBA pixels. */
     record Picture(Memory pixels, int width, int height) {
     }
 
     /**
-     * The picture VLC finished since the last read, if any, kept from VLC till {@link #endRead}: VLC meanwhile
-     * writes the next into the other buffer.
+     * The latest completed picture, kept from the decoder till {@link #endRead}; the next picture
+     * is written into the other buffer.
      */
     @Nullable
     Picture beginRead() {
@@ -227,7 +222,7 @@ public final class VideoFrame {
         }
     }
 
-    /** Done with the picture {@link #beginRead} gave; one VLC finished meanwhile becomes the next to read. */
+    /** Done with the picture {@link #beginRead} gave; one the decoder finished meanwhile becomes the next to read. */
     void endRead() {
         synchronized (guard) {
             reading = false;
@@ -261,26 +256,13 @@ public final class VideoFrame {
         return textureWidth > 0 ? id : null;
     }
 
-    /**
-     * The picture's own size, once {@link #texture} has one. VLC's pictures can be a few rows taller than the
-     * video (the decoder's padding), with the video stretched to fill them: drawn at this size, it looks right.
-     */
+    /** The displayed picture size, without decoder padding. */
     public int width() {
         return shownWidth > 0 ? shownWidth : textureWidth;
     }
 
     public int height() {
         return shownHeight > 0 ? shownHeight : textureHeight;
-    }
-
-    /** Asks VLC the picture's own size (see {@link #width}); under the player's lock. */
-    void measure(Pointer player) {
-        IntByReference w = new IntByReference();
-        IntByReference h = new IntByReference();
-        if (LIB.libvlc_video_get_size(player, 0, w, h) == 0 && w.getValue() > 0 && h.getValue() > 0) {
-            shownWidth = w.getValue();
-            shownHeight = h.getValue();
-        }
     }
 
     private void upload(Memory pixels, int width, int height) {
@@ -341,6 +323,9 @@ public final class VideoFrame {
             closed = true;
         }
         freePictures();
+        if (textureWidth == 0) {
+            return;
+        }
         Minecraft.getInstance().execute(() -> {
             for (ResourceLocation each : ids) {
                 if (each != null) {

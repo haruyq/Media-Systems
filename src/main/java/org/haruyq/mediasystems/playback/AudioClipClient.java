@@ -8,8 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -28,7 +26,7 @@ import org.haruyq.mediasystems.platform.MsClientEvents;
 
 /**
  * Plays a server's audio clips ({@link MediaKind#CLIP}): each is fetched from the server once, checked against its
- * hash, and kept as a file for VLC to play until this client leaves the server.
+ * hash, and kept as a file to play until this client leaves the server.
  */
 final class AudioClipClient {
     private static final Path DIR = ClientFiles.DIR.resolve("clips");
@@ -68,8 +66,7 @@ final class AudioClipClient {
             throw new IOException(failed instanceof TimeoutException ? "The server didn't send the audio clip"
                     : failed.getCause().getMessage());
         }
-        return new MediaSources.Opened(file.toUri(), 0, startSeconds <= 0 ? List.of()
-                : List.of(String.format(Locale.ROOT, ":start-time=%.3f", startSeconds)));
+        return new MediaSources.Opened(file.toUri(), 0, Math.max(0, startSeconds), 1000);
     }
 
     /** A part of a clip from the server; once all are here, the clip is checked and kept. */

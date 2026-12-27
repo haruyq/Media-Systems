@@ -30,17 +30,29 @@ public final class ClientConfig {
             .comment("Tallest video (in pixels) displays pick when a page offers several, so this computer can decode it in time (4K AV1 can't be, in software, on most). 0 picks the best there is.")
             .defineInRange("maxVideoHeight", 1080, 0, 4320);
     public static final MsConfig.Value<String> DISC_FFMPEG_PATH = BUILDER
-            .comment("Official FFmpeg from ffmpeg.org for screen and disc sharing. Use an absolute path or 'ffmpeg' for PATH.")
+            .comment("Legacy disc reader override. Leave at 'ffmpeg' to use the bundled libraries.")
             .define("discFfmpegPath", "ffmpeg");
     public static final MsConfig.Value<String> DISC_FFPROBE_PATH = BUILDER
-            .comment("FFprobe from the same FFmpeg installation. Use an absolute path or 'ffprobe' for PATH.")
+            .comment("Legacy disc reader override. Leave at 'ffprobe' to use the bundled libraries.")
             .define("discFfprobePath", "ffprobe");
     public static final MsConfig.Value<String> DISC_DRIVE = BUILDER
             .comment("The real drive a disc drive emulator shows, like 'E:/'; a folder holding BDMV, VIDEO_TS or a CD image (.bin) works too. Empty takes the first optical drive of this computer with a disc in it.")
             .define("discDrive", "");
-    public static final MsConfig.Value<String> SCREEN_AUDIO_PATH = BUILDER
-            .comment("Absolute path to cms-screen-audio for optional screen and DJ audio capture. Empty disables it.")
-            .define("screenAudioPath", "");
+    public static final MsConfig.Value<String> YT_DLP_PATH = BUILDER
+            .comment("Optional absolute path to official yt-dlp. Empty checks media_systems/deps first, then PATH.")
+            .define("ytDlpPath", "");
+    public static final MsConfig.Value<String> DENO_PATH = BUILDER
+            .comment("Optional absolute path to Deno for yt-dlp. Empty checks media_systems/deps first, then PATH.")
+            .define("denoPath", "");
+    static final MsConfig.BooleanValue VIDEO_TOOLS_PROMPT = BUILDER
+            .comment("Offer to set up missing video tools at startup. Use /ms tools to open the setup again.")
+            .define("videoToolsPrompt", true);
+    static final MsConfig.BooleanValue AUTO_UPDATE_YT_DLP = BUILDER
+            .comment("GitHub edition only: allow daily updates of the copy of yt-dlp installed by Media Systems.")
+            .define("autoUpdateYtDlp", false);
+    static final MsConfig.Value<String> SKIPPED_YT_DLP_VERSION = BUILDER
+            .comment("The yt-dlp version whose update notification was dismissed.")
+            .define("skippedYtDlpVersion", "");
     public static final MsConfig.Value<String> MIDI_DEVICE = BUILDER
             .comment("The MIDI input every instrument is played from, as its screen's MIDI button last picked it: the input's id, or 'off'. Empty, or an input not plugged in, takes the first input, and every input on a keyboard block. A part of a device's name, as this once held, takes the inputs whose names hold it.")
             .define("midiDevice", "");
@@ -48,7 +60,7 @@ public final class ClientConfig {
             .comment("The MIDI output a DDJ-FLX4 you host sends its in-game controls to, as a part of its name: a virtual port (loopMIDI) that your rekordbox has mapped as a controller. Empty sends them nowhere.")
             .define("djMidiOut", "loopMIDI");
     public static final MsConfig.Value<String> DJ_SOUND_DEVICE = BUILDER
-            .comment("Where a DDJ-FLX4 you host takes its sound from. Empty takes what rekordbox itself plays (Windows 11); the id of a capture device, as 'cms-screen-audio.exe list' prints it, takes that device instead, for a rekordbox whose sound the first way does not reach.")
+            .comment("Where a DDJ-FLX4 you host takes its sound from. Empty takes what rekordbox itself plays (Windows 11); Select a capture device in the DJ sound settings to use its input instead.")
             .define("djSoundDevice", "");
     public static final MsConfig.BooleanValue SPATIAL_ACOUSTICS_ENABLED = BUILDER
             .comment("Use CMS's built-in 48 kHz spatial audio mixer and physical room acoustics engine (unlimited speakers via a single master output, directional early reflections, 16ch FDN room reverb, 3-band soundproofing/diffraction). Set false to fall back to legacy OpenAL + Sound Physics Remastered.")

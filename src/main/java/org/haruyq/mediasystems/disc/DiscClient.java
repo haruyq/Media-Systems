@@ -291,7 +291,7 @@ public final class DiscClient {
 
     /**
      * A shared disc's stream on this computer, from {@code startSeconds} in: joins its host's P2P session (or, as the
-     * host, plays the one it shares) and serves its segments here as HLS, which VLC buffers 2 s of.
+     * host, plays the one it shares) and serves its segments here as HLS, with a 2 s playback buffer.
      */
     private static MediaSources.Opened open(URI link, double startSeconds) throws IOException {
         DiscUrl url = DiscUrl.parse(link.toString());
@@ -314,11 +314,7 @@ public final class DiscClient {
                 stream(url.owner(), current);
             }
         }
-        // Opened at the top, VLC buffers on from there until it is told where to play: segments nobody watches,
-        // which a DVD's pass seeks away for. Opened where it starts, it asks for the first alone.
-        return new MediaSources.Opened(current.prepare(startSeconds), current.duration(), startSeconds <= 0
-                ? List.of(":network-caching=2000")
-                : List.of(":network-caching=2000", String.format(java.util.Locale.ROOT, ":start-time=%.3f", startSeconds)));
+        return new MediaSources.Opened(current.prepare(startSeconds), current.duration(), Math.max(0, startSeconds), 2000);
     }
 
     /**

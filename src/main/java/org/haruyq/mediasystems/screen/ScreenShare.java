@@ -3,14 +3,7 @@ package org.haruyq.mediasystems.screen;
 import org.haruyq.mediasystems.platform.MsThreads;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,9 +16,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.haruyq.mediasystems.client.ClientConfig;
-import org.haruyq.mediasystems.client.ClientFiles;
-import org.haruyq.mediasystems.disc.DiscTools;
+import org.haruyq.mediasystems.disc.LibAv;
 import org.haruyq.mediasystems.p2p.P2pClient;
 import org.haruyq.mediasystems.p2p.Transport;
 import org.haruyq.mediasystems.playback.ScreenPlayer;
@@ -77,7 +68,7 @@ import dev.onvoid.webrtc.media.video.desktop.WindowCapturer;
  * rate the host chose) into raw pictures, which one H.264 encoder here encodes once for every viewer; each encoded
  * frame is handed to their P2P connections as it is (see Transport#video), not encoded again for each. The encoder
  * only runs while someone watches, and a still screen gives FFmpeg no new pictures, so it encodes next to nothing.
- * Its sound goes to each viewer from cms-screen-audio.exe (see ScreenSound).
+ * Its sound goes to each viewer from cms-screen-audio (see ScreenSound).
  */
 public final class ScreenShare implements ScreenPlayer.Feed {
     /** What is shared: a window (its HWND) or a monitor (its index, as FFmpeg's gfxcapture counts them). */
@@ -115,9 +106,6 @@ public final class ScreenShare implements ScreenPlayer.Feed {
             MsThreads.daemonFactory("CMS screen share"));
     private final ArrayDeque<Encoded> delayed = new ArrayDeque<>();
     private final Set<VideoTrackSink> local = ConcurrentHashMap.newKeySet();
-    /** Guarded by this. */
-    @Nullable
-    private Process capture;
     @Nullable
     private DesktopCapturer desktopCapture;
     @Nullable
@@ -127,8 +115,8 @@ public final class ScreenShare implements ScreenPlayer.Feed {
     private long lastPushed;
     /** Whether pictures go to the encoder: only while someone watches. */
     private volatile boolean attached;
-    /** Counts captures started, so one superseded while it started gives way. Guarded by this. */
-    private int captures;
+    /** A capture stops as soon as it is superseded. Incremented under this share’s lock. */
+    private volatile int captures;
     private int appliedKbps, appliedFps;
     private volatile boolean stopped;
     /** What the preview tells the host: a problem, or what it waits for; empty when all is well. */
@@ -273,10 +261,6 @@ public final class ScreenShare implements ScreenPlayer.Feed {
         int started;
         synchronized (this) {
             started = ++captures;
-            if (capture != null) {
-                capture.destroy();
-                capture = null;
-            }
             desktopCapture = null;
         }
         status = "starting";
@@ -414,20 +398,13 @@ public final class ScreenShare implements ScreenPlayer.Feed {
     }
 
     private void captureWindows(Settings settings) {
-        Process process;
-        ServerSocket pictures;
         int started;
         synchronized (this) {
             started = ++captures;
-            if (capture != null) {
-                capture.destroy();
-                capture = null;
-            }
             desktopCapture = null;
-        }
-        try {
             status = "starting";
-            String ffmpeg = DiscTools.ffmpeg(ClientFiles.DIR.resolve("ffmpeg"), ClientConfig.DISC_FFMPEG_PATH.get());
+        }
+        MsThreads.startDaemon("CMS screen capture", () -> {
             int width = settings.width(), height = settings.height();
             Source what = settings.source();
             // gfxcapture's own max_framerate drops any picture sooner than 1/fps after the last, so a picture due right at
@@ -440,97 +417,38 @@ public final class ScreenShare implements ScreenPlayer.Feed {
                     + "),0)',hwdownload,format=bgra"
                     + ",scale=" + width + ":" + height + ":force_original_aspect_ratio=decrease:force_divisible_by=2"
                     + ",pad=" + width + ":" + height + ":(ow-iw)/2:(oh-ih)/2,format=yuv420p";
-            // Over loopback TCP: Java reads FFmpeg's stdout at about 130 MB/s here, 43 fps of 1080p, and TCP at 60.
-            pictures = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
-            // vfr: only pictures that changed, so a still screen is hardly encoded at all. passthrough also let through two
-            // pictures gfxcapture gave the same timestamp, which the rawvideo muxer refuses with an error line each.
             try {
-                process = new ProcessBuilder(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", grab,
-                        "-fps_mode", "vfr", "-f", "rawvideo", "tcp://127.0.0.1:" + pictures.getLocalPort()).start();
-            } catch (IOException failed) {
-                pictures.close();
-                throw failed;
-            }
-            process.getOutputStream().close();
-        } catch (IOException failed) {
-            status = "failed:" + failed.getMessage();
-            return;
-        }
-        synchronized (this) {
-            if (stopped || started != captures) {
-                process.destroy();
-                closeQuietly(pictures);
-                return;
-            }
-            capture = process;
-        }
-        status = "";
-        MsThreads.startDaemon("CMS screen capture", () -> read(process, pictures, settings.width(), settings.height()));
-    }
-
-    private void read(Process process, ServerSocket pictures, int width, int height) {
-        // Read as FFmpeg writes it: once its 4 KB pipe was full (about 30 error lines), FFmpeg waited on it and sent no
-        // more pictures, and every viewer's screen stopped on the last one. The start is kept for the log.
-        CompletableFuture<String> errors = CompletableFuture.supplyAsync(() -> {
-            try (InputStream err = process.getErrorStream()) {
-                String first = new String(err.readNBytes(1024), StandardCharsets.UTF_8).trim();
-                err.transferTo(OutputStream.nullOutputStream());
-                return first;
-            } catch (IOException unreadable) {
-                return "";
-            }
-        }, runnable -> MsThreads.startDaemon("CMS screen capture errors", runnable));
-        int size = width * height * 3 / 2;
-        byte[] picture = new byte[size];
-        Socket from = null;
-        try (pictures) {
-            pictures.setSoTimeout(500);
-            for (long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(15); from == null && process.isAlive()
-                    && System.nanoTime() < until; ) {
-                try {
-                    from = pictures.accept();
-                } catch (SocketTimeoutException waiting) {
-                    // FFmpeg is still opening the capture.
+                LibAv.screen(grab, width, height, () -> !stopped && started == captures, picture -> {
+                    synchronized (this) {
+                        if (stopped || started != captures) return;
+                        NativeI420Buffer buffer = NativeI420Buffer.allocate(width, height);
+                        plane(picture, 0, width, height, buffer.getDataY(), buffer.getStrideY());
+                        plane(picture, width * height, width / 2, height / 2, buffer.getDataU(), buffer.getStrideU());
+                        plane(picture, width * height * 5 / 4, width / 2, height / 2, buffer.getDataV(), buffer.getStrideV());
+                        push(buffer);
+                        captured.incrementAndGet();
+                        status = "";
+                    }
+                });
+            } catch (IOException | RuntimeException | LinkageError failed) {
+                synchronized (this) {
+                    if (!stopped && started == captures) {
+                        LogUtils.getLogger().warn("Screen capture failed", failed);
+                        status = "failed:" + failed.getMessage();
+                    }
                 }
             }
-        } catch (IOException failed) {
-            // closed below
-        }
-        if (from == null) {
-            process.destroy();
+        });
+    }
+
+    private static void plane(Pointer from, int offset, int width, int height, ByteBuffer to, int stride) {
+        ByteBuffer data = from.getByteBuffer(offset, (long) width * height);
+        if (width == stride) {
+            to.put(0, data, 0, width * height);
         } else {
-            try (Socket socket = from; InputStream in = socket.getInputStream()) {
-                while (in.readNBytes(picture, 0, size) == size) {
-                    NativeI420Buffer buffer = NativeI420Buffer.allocate(width, height);
-                    plane(picture, 0, width, height, buffer.getDataY(), buffer.getStrideY());
-                    plane(picture, width * height, width / 2, height / 2, buffer.getDataU(), buffer.getStrideU());
-                    plane(picture, width * height * 5 / 4, width / 2, height / 2, buffer.getDataV(), buffer.getStrideV());
-                    push(buffer);
-                    captured.incrementAndGet();
-                }
-            } catch (IOException closed) {
-                // restarted or stopped, or FFmpeg failed: told below
+            for (int row = 0; row < height; row++) {
+                to.put(row * stride, data, row * width, width);
             }
-        }
-        String why = errors.completeOnTimeout("", 2, TimeUnit.SECONDS).join();
-        synchronized (this) {
-            if (capture == process && !stopped) {
-                LogUtils.getLogger().warn("Screen capture stopped: {}", why);
-                status = "lost";
-            }
-        }
-    }
-
-    private static void closeQuietly(ServerSocket socket) {
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-        }
-    }
-
-    private static void plane(byte[] from, int offset, int width, int height, ByteBuffer to, int stride) {
-        for (int row = 0; row < height; row++) {
-            to.put(row * stride, from, offset + row * width, width);
         }
     }
 
@@ -579,7 +497,7 @@ public final class ScreenShare implements ScreenPlayer.Feed {
                 pidValue = pid.getValue();
             } else {
                 try {
-                    pidValue = ScreenSound.windowPid(ScreenSound.exe(), settings.source().id());
+                    pidValue = ScreenSound.windowPid(settings.source().id());
                 } catch (IOException ignored) {
                 }
             }
@@ -598,7 +516,7 @@ public final class ScreenShare implements ScreenPlayer.Feed {
             return;
         }
         try {
-            ScreenSound started = new ScreenSound(ScreenSound.exe(), sources, () -> volume, this::heard);
+            ScreenSound started = new ScreenSound(sources, () -> volume, this::heard);
             synchronized (this) {
                 if (stopped || this.settings != settings) {
                     started.close();
@@ -711,9 +629,6 @@ public final class ScreenShare implements ScreenPlayer.Feed {
                 return;
             }
             stopped = true;
-            if (capture != null) {
-                capture.destroy();
-            }
             desktopCapture = null;
             if (sound != null) {
                 sound.close();

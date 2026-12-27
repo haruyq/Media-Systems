@@ -211,13 +211,8 @@ final class TverResolver {
             if (mediaUri.getHost() == null || !Set.of("http", "https").contains(mediaUri.getScheme().toLowerCase(Locale.ROOT))) {
                 throw new IOException("Invalid TVer HLS URL");
             }
-            List<String> options = new ArrayList<>();
-            options.add(":http-user-agent=" + USER_AGENT);
-            options.add(":http-referrer=" + url);
-            if (maxHeight > 0) {
-                options.add(":adaptive-maxheight=" + maxHeight);
-            }
-            return NativeMediaResolver.Prepared.of(mediaUri, live, null, duration, options);
+            return NativeMediaResolver.Prepared.of(mediaUri, live, null, duration,
+                    Map.of("user-agent", USER_AGENT, "referer", url)).height(maxHeight);
         }
         throw new IOException(drm ? "This TVer program uses DRM, which can't be played" : "No playable TVer HLS source");
     }

@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -18,7 +20,9 @@ import org.haruyq.mediasystems.platform.MsPacket;
 /** The client's requests and session lifecycle, with opens held back until each test releases them. */
 class P2pClientTest {
     final List<MsPacket> sent = new CopyOnWriteArrayList<>();
-    final List<CompletableFuture<Void>> opening = new CopyOnWriteArrayList<>();
+    /** Keyed by session id so tests never depend on which opener thread reaches {@link P2pClient#open} first. */
+    final Map<Long, CompletableFuture<Void>> opening = new ConcurrentHashMap<>();
+    final AtomicInteger opened = new AtomicInteger();
     final AtomicInteger ran = new AtomicInteger();
 
     @BeforeEach
@@ -30,7 +34,8 @@ class P2pClientTest {
         P2pClient.server = sent::add;
         P2pClient.open = (session, listener, signal) -> {
             CompletableFuture<Void> failure = new CompletableFuture<>();
-            opening.add(failure);
+            opening.put(session.sessionId(), failure);
+            opened.incrementAndGet();
             failure.join();
             throw new IllegalStateException("no natives here");
         };
@@ -43,7 +48,7 @@ class P2pClientTest {
         P2pClient.leave();
         assertEquals(List.of(request), leaves());
         P2pClient.session(hostSession(1, request));
-        assertEquals(List.of(), opening);
+        assertEquals(0, opened.get());
     }
 
     @Test
@@ -52,10 +57,10 @@ class P2pClientTest {
         P2pClient.session(hostSession(1, first));
         int second = host();
         P2pClient.session(hostSession(2, second));
-        await(() -> opening.size() == 2);
-        fail(0);
+        await(() -> opening.containsKey(1L) && opening.containsKey(2L));
+        fail(1L);
         assertEquals(List.of(), leaves(), "the second session is not left for the first's failure");
-        fail(1);
+        fail(2L);
         assertEquals(List.of(second), leaves());
     }
 
@@ -64,12 +69,12 @@ class P2pClientTest {
         int first = host();
         P2pClient.session(hostSession(1, first));
         int second = host();
-        await(() -> opening.size() == 1);
-        fail(0);
+        await(() -> opening.containsKey(1L));
+        fail(1L);
         assertEquals(List.of(first), leaves());
         P2pClient.session(hostSession(2, second));
-        await(() -> opening.size() == 2);
-        fail(1);
+        await(() -> opening.containsKey(2L));
+        fail(2L);
         assertEquals(List.of(first, second), leaves());
     }
 
@@ -77,12 +82,12 @@ class P2pClientTest {
     void loggingOutDropsWhatIsInFlight() throws Exception {
         int request = host();
         P2pClient.session(hostSession(1, request));
-        await(() -> opening.size() == 1);
+        await(() -> opening.containsKey(1L));
         P2pClient.logout();
-        fail(0);
+        fail(1L);
         P2pClient.session(hostSession(1, request));
         assertEquals(List.of(), leaves());
-        assertEquals(1, opening.size());
+        assertEquals(1, opened.get());
     }
 
     @Test
@@ -93,10 +98,10 @@ class P2pClientTest {
         int joined = ((P2p.Request) MsLists.last(sent)).id();
         P2pClient.session(new P2p.Session(new Protocol.Session(1, P2pTest.VIEWER, P2pTest.VIEWER, true, List.of()), own));
         P2pClient.session(new P2p.Session(new Protocol.Session(2, P2pTest.VIEWER, P2pTest.HOST, false, List.of()), joined));
-        await(() -> opening.size() == 2);
-        fail(1);
+        await(() -> opening.containsKey(1L) && opening.containsKey(2L));
+        fail(2L);
         assertEquals(List.of(joined), leaves(), "the joined room ending leaves the one it hosts alone");
-        fail(0);
+        fail(1L);
         assertEquals(List.of(joined, own), leaves());
     }
 
@@ -107,7 +112,7 @@ class P2pClientTest {
         int own = hostOwn();
         P2pClient.notice(net.minecraft.network.chat.Component.empty(), refused);
         P2pClient.session(new P2p.Session(new Protocol.Session(1, P2pTest.VIEWER, P2pTest.HOST, false, List.of()), refused));
-        assertEquals(List.of(), opening, "its session, were one to come, opens nothing");
+        assertEquals(0, opened.get(), "its session, were one to come, opens nothing");
         P2pClient.leave();
         assertEquals(List.of(own), leaves(), "and there is nothing of it to leave");
     }
@@ -116,10 +121,10 @@ class P2pClientTest {
     void closedWhileOpeningFreesTheSeat() throws Exception {
         int request = host();
         P2pClient.session(hostSession(5, request));
-        await(() -> opening.size() == 1);
+        await(() -> opening.containsKey(5L));
         P2pClient.closed(new P2p.Closed(5, P2pTest.HOST, "The host left"));
         assertEquals(List.of(request), leaves());
-        fail(0);
+        fail(5L);
         assertEquals(List.of(request), leaves(), "failing after close sends no second leave");
     }
 
@@ -129,13 +134,13 @@ class P2pClientTest {
         int second = host();
         // Server accepts first, refuses second (e.g., cooldown).
         P2pClient.session(hostSession(10, first));
-        await(() -> opening.size() == 1);
+        await(() -> opening.containsKey(10L));
         P2pClient.notice(net.minecraft.network.chat.Component.literal("cooldown"), second);
         assertTrue(P2pClient.active(P2pTest.HOST), "seat must stay active for the accepted first session");
         // Leaving now frees the first session (and does not leak it).
         P2pClient.leave();
         assertEquals(List.of(first), leaves());
-        fail(0);
+        fail(10L);
     }
 
     private int host() {
@@ -152,10 +157,11 @@ class P2pClientTest {
         return new P2p.Session(new Protocol.Session(id, P2pTest.HOST, P2pTest.HOST, true, List.of()), request);
     }
 
-    /** Lets the {@code i}th open fail, and waits for its outcome on the game thread. */
-    private void fail(int i) throws InterruptedException {
+    /** Lets session {@code sessionId}'s open fail, and waits for its outcome on the game thread. */
+    private void fail(long sessionId) throws InterruptedException {
+        await(() -> opening.containsKey(sessionId));
         int before = ran.get();
-        opening.get(i).complete(null);
+        opening.get(sessionId).complete(null);
         await(() -> ran.get() > before);
     }
 

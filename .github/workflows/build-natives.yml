@@ -47,7 +47,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libx11-dev vlc-plugin-base libvlc5
+          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libxcb1-dev vlc-plugin-base libvlc5
       - if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -64,6 +64,13 @@ jobs:
           update: true
           install: make diffutils curl tar gzip unzip
           pacboy: ${{ matrix.compiler }}:p pkgconf:p nasm:p libdvdnav:p libdvdread:p libx264:p libvpl:p ffnvcodec-headers:p amf-headers:p
+      - if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: bash tools/screen-audio/build.sh build/media/runtime/audio
+      - if: runner.os == 'Linux'
+        run: bash tools/screen-audio/build-linux.sh build/media/runtime/audio
+      - if: runner.os == 'macOS'
+        run: bash tools/screen-audio/build-macos.sh build/media/runtime/audio
       - name: Build libav
         if: steps.sdk.outputs.cache-hit != 'true' && runner.os != 'Windows'
         run: bash tools/media/libraries.sh "$PLATFORM"

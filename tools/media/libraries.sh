@@ -75,7 +75,7 @@ cd compile
     --disable-doc --disable-debug --disable-avdevice --disable-everything --enable-gpl --enable-version3 \
     --enable-libx264 --enable-libdvdread --enable-libdvdnav --enable-pic --enable-swscale --enable-swresample \
     --enable-protocol=file,pipe,http,tcp \
-    --enable-demuxer=concat,dvdvideo,mpegts,mpegps,pcm_s16le \
+    --enable-demuxer=concat,dvdvideo,mxf,mpegts,mpegps,pcm_s16le \
     --enable-muxer=mpegts --enable-bsf=h264_mp4toannexb \
     --enable-parsers --enable-decoder=mpeg1video,mpeg2video,mpeg4,h264,hevc,vc1,wmv3,ac3,eac3,dca,mlp,truehd,mp1,mp2,mp3,aac,aac_latm,pcm*,dvdsub,pgssub \
     --enable-encoder=libx264,ac3,h264_nvenc,h264_amf,h264_qsv,h264_videotoolbox \

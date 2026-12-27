@@ -19,6 +19,8 @@ audio = c.CDLL(str(root / "audio" / (prefix + "cms-screen-audio" + suffix)))
 assert audio.cms_audio
 media = c.CDLL(str(root / "ffmpeg" / (prefix + "cms-media" + suffix)))
 assert media.cms_screen
+if not platform.startswith("windows"):
+    assert media.cms_eject
 ts = bytearray()
 
 

@@ -141,6 +141,7 @@ struct Stream {
         decoder = require(avcodec_alloc_context3(codec), "Decoder allocation failed");
         check(avcodec_parameters_to_context(decoder, input->codecpar), "Disc parameters");
         decoder->pkt_timebase = input->time_base;
+        decoder->log_level_offset = AV_LOG_INFO - AV_LOG_FATAL;
         decoder->thread_count = threads;
         graph.graph->nb_threads = threads;
         check(avcodec_open2(decoder, codec, nullptr), "Disc decoder");
@@ -324,7 +325,8 @@ struct Disc {
         if (s.video()) {
             auto rate = av_guess_frame_rate(input, s.input, frame);
             string args = "video_size=" + to_string(frame->width) + "x" + to_string(frame->height) +
-                    ":pix_fmt=" + to_string(frame->format) + ":time_base=" + time + ":pixel_aspect=1/1";
+                    ":pix_fmt=" + to_string(frame->format) + ":time_base=" + time + ":pixel_aspect=1/1" +
+                    ":colorspace=" + to_string(frame->colorspace) + ":range=" + to_string(frame->color_range);
             if (rate.num > 0 && rate.den > 0) args += ":frame_rate=" + to_string(rate.num) + "/" + to_string(rate.den);
             g.source = g.filter("buffer", args.c_str());
             if (bluray) chain = "select=concatdec_select,";

@@ -47,7 +47,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libxcb1-dev vlc-plugin-base libvlc5
+          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libxcb1-dev libsystemd-dev vlc-plugin-base libvlc5
       - if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -81,14 +81,6 @@ jobs:
         if: steps.sdk.outputs.cache-hit != 'true' && runner.os == 'Windows'
         shell: msys2 {0}
         run: bash tools/media/libraries.sh "$PLATFORM"
-      - if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sdk-${{ matrix.platform }}
-          path: |
-            build/media/sdk
-            build/media/runtime
-          retention-days: 3
       - if: runner.os != 'Windows'
         run: bash tools/media/build.sh "$PLATFORM"
       - if: runner.os == 'Windows'
@@ -107,7 +99,7 @@ jobs:
           name: libs-${{ matrix.platform }}
           path: build/media-natives
           retention-days: 7
-      - if: matrix.platform == 'linux-x86_64' || matrix.platform == 'windows-x86_64'
+      - if: runner.os == 'Linux' || matrix.platform == 'windows-x86_64'
         uses: actions/upload-artifact@v4
         with:
           name: sources-${{ matrix.platform }}

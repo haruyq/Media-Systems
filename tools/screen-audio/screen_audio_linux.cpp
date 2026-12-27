@@ -136,7 +136,7 @@ struct Session {
         auto &session = *static_cast<Session *>(user);
         const char *id = pa_proplist_gets(info->proplist, PA_PROP_APPLICATION_PROCESS_ID);
         pid_t pid = id ? std::atoi(id) : 0;
-        if (pid != getpid() && isInProcessTree(pid, session.target) == session.include)
+        if (isInProcessTree(pid, session.target) == session.include)
             session.attach(info->index, nullptr);
         else
             session.detach(info->index);

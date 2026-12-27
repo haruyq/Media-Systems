@@ -64,6 +64,13 @@ def windows():
 
     prefix = Path(os.environ["NATIVE_PREFIX"])
     objdump = "llvm-objdump" if arm else "objdump"
+    if not arm:
+        for package, source in (("libx264", "x264"), ("libvpl", "libvpl")):
+            package_version = subprocess.check_output(
+                ["pacman", "-Q", "mingw-w64-ucrt-x86_64-" + package], text=True).split()[1]
+            name = f"mingw-w64-{source}-{package_version}.src.tar.zst"
+            subprocess.run(["curl", "-fsSL", "--retry", "3", "https://repo.msys2.org/mingw/sources/" + name,
+                            "-o", str(work / "sources" / name)], check=True)
     for group in ("ffmpeg", "audio"):
         directory = runtime / group
         pending = list(directory.glob("*.dll"))
@@ -112,9 +119,11 @@ def linux():
     for file in files:
         path = file.relative_to(lib)
         copy(file, vlc / path)
-    for group in ("vlc", "audio"):
+    for group in ("vlc", "audio", "ffmpeg"):
         directory = runtime / group
         for file in list(directory.rglob("*.so*")):
+            if group == "ffmpeg" and file.name != "libcms-media.so":
+                continue
             info = subprocess.check_output(["ldd", file], text=True)
             if "not found" in info:
                 raise ValueError(info)
@@ -123,18 +132,24 @@ def linux():
                     copy(Path(location), directory / name)
                     files.append(Path(location))
         for file in directory.rglob("*.so*"):
+            if group == "ffmpeg" and file.name.startswith(("libav", "libsw", "libcms")):
+                continue
             rpath = "$ORIGIN" + "/.." * (len(file.relative_to(directory).parts) - 1)
             subprocess.run(["patchelf", "--set-rpath", rpath, file], check=True)
     paths = {str(file.resolve()) for file in files}
     paths.update({str(file) for file in files})
     owners = subprocess.run(["dpkg-query", "-S", *sorted(paths)], text=True, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL)
-    for package in sorted({line.split(":")[0] for line in owners.stdout.splitlines()}):
+    packages = sorted({line.split(":")[0] for line in owners.stdout.splitlines()})
+    for package in packages:
         notice = Path("/usr/share/doc", package, "copyright")
         if notice.is_file():
             copy(notice, licenses / f"{package}.txt")
-    (licenses / "linux-packages.txt").write_bytes(subprocess.check_output(
-        ["dpkg-query", "-W", "-f", "${Package} ${Version} ${source:Package} ${source:Version}\n"]))
+    sources = subprocess.check_output(
+        ["dpkg-query", "-W", "-f", "${Package} ${Version} https://launchpad.net/ubuntu/+source/${source:Package}/${source:Version}\n",
+         *packages])
+    (licenses / "linux-packages.txt").write_bytes(sources)
+    (work / "sources" / f"{platform}.txt").write_bytes(sources)
 
 
 if platform.startswith(("windows", "macos")):

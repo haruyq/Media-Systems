@@ -5,6 +5,7 @@ platform=${1:?Expected OS-architecture}
 sdk=build/media/sdk
 out=build/media/runtime/ffmpeg
 compiler=g++
+extra=()
 case $platform in
     windows-*)
         if [[ $platform == windows-aarch64 ]]; then compiler=clang++; fi
@@ -14,12 +15,14 @@ case $platform in
         fi
         ;;
     linux-*)
+        extra=(-lsystemd)
         flags=(-shared -fPIC -s '-Wl,-rpath,$ORIGIN' -o "$out/libcms-media.so")
         ;;
     macos-*)
         compiler=clang++
+        extra=(-framework CoreFoundation -framework IOKit -framework DiskArbitration)
         flags=(-dynamiclib -mmacosx-version-min=12.0 -Wl,-rpath,@loader_path -o "$out/libcms-media.dylib")
         ;;
 esac
-"$compiler" -std=c++17 -O2 -fvisibility=hidden -Wall "${flags[@]}" -I"$sdk/include" tools/media/media.cpp \
-    -L"$sdk/lib" -lavfilter -lavformat -lavcodec -lavutil -lswresample -lswscale
+"$compiler" -std=c++17 -O2 -fvisibility=hidden -Wall "${flags[@]}" -I"$sdk/include" tools/media/media.cpp tools/media/drive.cpp \
+    -L"$sdk/lib" -lavfilter -lavformat -lavcodec -lavutil -lswresample -lswscale "${extra[@]}"

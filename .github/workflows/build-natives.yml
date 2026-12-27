@@ -47,7 +47,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libxcb1-dev libsystemd-dev libgnutls28-dev libfontconfig1-dev libva-dev zlib1g-dev
+          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libxcb1-dev libsystemd-dev libgnutls28-dev libunistring-dev libfontconfig1-dev libva-dev zlib1g-dev
       - if: runner.os != 'Windows'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -67,7 +67,7 @@ jobs:
         with:
           msystem: ${{ matrix.msystem }}
           update: true
-          install: make diffutils curl tar gzip unzip xz
+          install: make diffutils curl tar gzip unzip xz git
           pacboy: ${{ matrix.compiler }}:p pkgconf:p nasm:p meson:p ninja:p libx264:p libvpl:p ffnvcodec-headers:p amf-headers:p
       - if: runner.os == 'Windows'
         shell: msys2 {0}

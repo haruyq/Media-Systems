@@ -49,7 +49,7 @@ else
         extra+=(--enable-videotoolbox --enable-securetransport --install-name-dir=@loader_path)
     else
         triple=$(gcc -dumpmachine)
-        export PKG_CONFIG_LIBDIR="$PKG_CONFIG_PATH:/usr/lib/$triple/pkgconfig:/usr/share/pkgconfig"
+        export PKG_CONFIG_LIBDIR="$PKG_CONFIG_PATH:/usr/lib/$triple/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig"
         extra+=(--enable-gnutls --enable-vaapi)
     fi
     if [[ $platform == linux-x86_64 ]]; then
@@ -130,7 +130,7 @@ cd compile
     --enable-hwaccels \
     --enable-encoder=libx264,ac3,h264_nvenc,h264_amf,h264_qsv,h264_videotoolbox \
     --enable-filter=scale,format,pad,hwdownload,gfxcapture,select,aselect,fps,setsar,setpts,asetpts,aresample,atrim,apad,bwdif,trim,aformat,buffer,buffersink,abuffer,abuffersink,ass,subtitles,transpose,hflip,vflip \
-    "${extra[@]}"
+    "${extra[@]}" || { tail -120 ffbuild/config.log; exit 1; }
 for feature in DVDVIDEO_DEMUXER LIBX264_ENCODER BWDIF_FILTER AC3_ENCODER MOV_DEMUXER MATROSKA_DEMUXER HLS_DEMUXER DASH_DEMUXER RTSP_DEMUXER HTTPS_PROTOCOL LIBDAV1D_DECODER OPUS_DECODER VORBIS_DECODER FLAC_DECODER SUBTITLES_FILTER; do
     grep -q "^#define CONFIG_$feature 1" config_components.h || { echo "Missing $feature"; exit 1; }
 done

@@ -161,7 +161,8 @@ public final class MediaSources {
                     throw new IOException("This client can't play this kind of link");
                 }
                 Opened opened = opener.open(uri, startSeconds);
-                yield opened.prepared;
+                var prepared = opened.prepared;
+                yield prepared.subtitles(NativeMediaResolver.localSubtitles(prepared.subtitles(), prepared.headers()));
             }
         };
     }

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -250,9 +251,12 @@ final class NativeMediaResolver {
     }
 
     private static List<URI> subtitles(JsonObject response) throws IOException, InterruptedException {
+        return subtitles(response, System.nanoTime() + 5_000_000_000L);
+    }
+
+    private static List<URI> subtitles(JsonObject response, long deadline) throws IOException, InterruptedException {
         if (!response.has("subtitles")) return List.of();
         List<URI> subtitles = new ArrayList<>();
-        long deadline = System.nanoTime() + 5_000_000_000L;
         int attempts = 0;
         for (var entry : response.getAsJsonArray("subtitles")) {
             if (++attempts > 8 || System.nanoTime() >= deadline) break;
@@ -278,6 +282,50 @@ final class NativeMediaResolver {
             }
         }
         return subtitles;
+    }
+
+    static List<URI> localSubtitles(List<URI> sources, Map<String, String> headers) throws IOException {
+        List<URI> local = new ArrayList<>();
+        long deadline = System.nanoTime() + 5_000_000_000L;
+        for (URI source : sources.stream().limit(8).toList()) {
+            if (System.nanoTime() >= deadline) break;
+            String path = source.getPath() == null ? "" : source.getPath().toLowerCase(Locale.ROOT);
+            String format = path.substring(path.lastIndexOf('.') + 1);
+            if ("file".equalsIgnoreCase(source.getScheme()) && source.getAuthority() == null) {
+                try {
+                    if (!Files.isRegularFile(Path.of(source))) continue;
+                    if (format.equals("ttml")) {
+                        try (InputStream input = Files.newInputStream(Path.of(source))) {
+                            byte[] bytes = input.readNBytes(PROBE_LIMIT);
+                            if (bytes.length < PROBE_LIMIT) {
+                                local.add(manifest(NativeMedia.ttmlAss(new String(bytes, StandardCharsets.UTF_8)), ".ass"));
+                            }
+                        }
+                    } else {
+                        local.add(source);
+                    }
+                } catch (IOException | IllegalArgumentException invalid) {
+                }
+            } else {
+                JsonObject response = new JsonObject();
+                JsonArray remote = new JsonArray();
+                JsonObject subtitle = new JsonObject();
+                subtitle.addProperty("url", source.toASCIIString());
+                subtitle.addProperty("format", format);
+                JsonObject forwarded = new JsonObject();
+                headers.forEach(forwarded::addProperty);
+                subtitle.add("headers", forwarded);
+                remote.add(subtitle);
+                response.add("subtitles", remote);
+                try {
+                    local.addAll(subtitles(response, deadline));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Caption loading was interrupted");
+                }
+            }
+        }
+        return List.copyOf(local);
     }
 
     /**

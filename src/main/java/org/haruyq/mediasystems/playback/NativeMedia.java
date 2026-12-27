@@ -179,6 +179,7 @@ public final class NativeMedia {
     }
 
     static String ttmlAss(String xml) throws IOException {
+        if (xml.length() > 2 * 1024 * 1024) throw new IOException("TTML captions are too large");
         try {
             var factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(true);
@@ -206,6 +207,7 @@ public final class NativeMedia {
         private final Map<String, Element> styles = new LinkedHashMap<>();
         private final StringBuilder out = new StringBuilder();
         private final double rate, ticks, subframes;
+        private int work;
 
         Ttml(Element root) {
             double frameRate = number(root.getAttributeNS(PARAMETER, "frameRate"), 30);
@@ -236,6 +238,7 @@ public final class NativeMedia {
         }
 
         private double visit(Element node, double base, double inheritedEnd, Map<String, String> inherited, int depth) {
+            checkBudget();
             if (depth > 64) return base;
             double start = base + time(node.getAttribute("begin"), 0);
             double end = Math.min(inheritedEnd, base + time(node.getAttribute("end"), Double.POSITIVE_INFINITY));
@@ -270,6 +273,7 @@ public final class NativeMedia {
         }
 
         private Map<String, String> style(Element node, Map<String, String> inherited, int depth) {
+            checkBudget();
             Map<String, String> value = new LinkedHashMap<>(inherited);
             if (depth > 16) return value;
             for (String reference : (node.getAttribute("region") + " " + node.getAttribute("style")).strip().split("\\s+")) {
@@ -285,6 +289,7 @@ public final class NativeMedia {
         }
 
         private void intervals(Element node, double start, double end, java.util.Set<Double> boundaries, int depth) {
+            checkBudget();
             if (depth > 64) return;
             for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
                 if (!(child instanceof Element element)) continue;
@@ -302,10 +307,12 @@ public final class NativeMedia {
         private String text(Element node, Map<String, String> inherited, int depth, double at, double start, double end,
                             boolean preserve) {
             if (depth > 64) return "";
+            checkBudget();
             StringBuilder value = new StringBuilder();
             String space = node.getAttributeNS(XMLConstants.XML_NS_URI, "space");
             preserve = "preserve".equals(space) || space.isEmpty() && preserve;
             for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
+                checkBudget();
                 if (child instanceof Element element) {
                     double from = start + time(element.getAttribute("begin"), 0);
                     double until = Math.min(end, start + time(element.getAttribute("end"), Double.POSITIVE_INFINITY));
@@ -326,6 +333,12 @@ public final class NativeMedia {
                 }
             }
             return value.toString();
+        }
+
+        private void checkBudget() {
+            if (++work > 2_000_000 || out.length() > 1_048_576) {
+                throw new IllegalArgumentException("TTML captions are too complex");
+            }
         }
 
         private static String tags(Map<String, String> style) {

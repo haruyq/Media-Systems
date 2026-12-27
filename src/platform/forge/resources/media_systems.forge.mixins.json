@@ -11,7 +11,8 @@
     "ForgeItemRendererAccessor",
     "ForgeLevelRendererAccessor",
     "ForgeLivingEntityRendererAccessor",
-    "ForgeSpriteContentsAccessor"
+    "ForgeSpriteContentsAccessor",
+    "LightModelDataMixin"
   ],
   "injectors": {
     "defaultRequire": 1

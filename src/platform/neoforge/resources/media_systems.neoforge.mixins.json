@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.haruyq.mediasystems.platform.neoforge.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "mixins": [
+    "ServerConfigMixin"
+  ],
+  "client": [
+    "LightModelDataMixin"
+  ]
+}

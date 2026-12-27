@@ -176,9 +176,11 @@ public final class FabricClientPlatformServices implements ClientPlatformService
             }
         });
 
-        WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
-            dispatchStage(MsClientEvents.RenderStage.AFTER_ENTITIES, ctx);
+        WorldRenderEvents.AFTER_ENTITIES.register(ctx ->
+                dispatchStage(MsClientEvents.RenderStage.AFTER_ENTITIES, ctx));
+        WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((ctx, hit) -> {
             dispatchStage(MsClientEvents.RenderStage.AFTER_BLOCK_ENTITIES, ctx);
+            return true;
         });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ctx ->
                 dispatchStage(MsClientEvents.RenderStage.AFTER_TRANSLUCENT_BLOCKS, ctx));

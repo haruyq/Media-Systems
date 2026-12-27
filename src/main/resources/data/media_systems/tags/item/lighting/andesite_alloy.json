@@ -1,0 +1,9 @@
+{
+  "values": [
+    "minecraft:polished_andesite",
+    {
+      "id": "create:andesite_alloy",
+      "required": false
+    }
+  ]
+}

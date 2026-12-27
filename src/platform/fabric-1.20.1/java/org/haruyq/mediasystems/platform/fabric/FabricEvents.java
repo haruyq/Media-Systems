@@ -17,6 +17,8 @@ import com.mojang.brigadier.CommandDispatcher;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -35,6 +37,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Fabric 1.20.1 implementation of {@link MsEvents.Backend}. */
@@ -97,6 +100,21 @@ public final class FabricEvents implements MsEvents.Backend {
     @Override
     public void onServerTickPost(Consumer<MinecraftServer> listener) {
         ServerTickEvents.END_SERVER_TICK.register(listener::accept);
+    }
+
+    @Override
+    public void onChunkLoaded(BiConsumer<Level, ChunkPos> listener) {
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk) -> listener.accept(level, chunk.getPos()));
+    }
+
+    @Override
+    public void onChunkUnloaded(BiConsumer<Level, ChunkPos> listener) {
+        ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> listener.accept(level, chunk.getPos()));
+    }
+
+    @Override
+    public void onLevelUnloaded(Consumer<Level> listener) {
+        ServerWorldEvents.UNLOAD.register((server, level) -> listener.accept(level));
     }
 
     @Override

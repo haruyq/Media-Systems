@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "SSS",
+    "PDL"
+  ],
+  "key": {
+    "S": {
+      "tag": "media_systems:lighting/iron_sheet"
+    },
+    "P": {
+      "item": "media_systems:light_pole"
+    },
+    "D": {
+      "item": "minecraft:daylight_detector"
+    },
+    "L": {
+      "item": "minecraft:redstone_lamp"
+    }
+  },
+  "result": {
+    "id": "media_systems:street_light",
+    "count": 1
+  }
+}

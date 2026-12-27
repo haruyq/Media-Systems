@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "SGS",
+    "SLS",
+    " A "
+  ],
+  "key": {
+    "S": {
+      "tag": "media_systems:lighting/iron_sheet"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "L": {
+      "item": "minecraft:redstone_lamp"
+    },
+    "A": {
+      "tag": "media_systems:lighting/andesite_alloy"
+    }
+  },
+  "result": {
+    "id": "media_systems:floodlight",
+    "count": 1
+  }
+}

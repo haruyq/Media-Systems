@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import org.haruyq.mediasystems.Feature;
+import org.haruyq.mediasystems.lighting.floodlight.Floodlights;
 
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
@@ -56,11 +57,13 @@ public final class LightingFeature implements Feature {
     @Override
     public void register() {
         AnalysisCoordinator.register();
+        Floodlights.register();
     }
 
     @Override
     public void registerPayloads(MsNetwork.Registrar registrar) {
         LightingPackets.register(registrar);
         AnalysisPackets.register(registrar);
+        Floodlights.registerPayloads(registrar);
     }
 }

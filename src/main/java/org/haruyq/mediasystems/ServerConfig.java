@@ -19,6 +19,7 @@ import org.haruyq.mediasystems.p2p.Protocol;
 import org.haruyq.mediasystems.platform.MsConfig;
 import org.haruyq.mediasystems.platform.MsPlatform;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -44,6 +45,9 @@ public final class ServerConfig {
             .defineListAllowEmpty("allowedHosts",
                     List.of("youtube.com", "youtu.be", "discordapp.com", "discordapp.net", "tver.jp"),
                     () -> "", o -> o instanceof String);
+    public static final MsConfig.BooleanValue REAL_LIGHT = BUILDER
+            .comment("Apply floodlights and street lights to block light, including spawning and crop growth.")
+            .define("realLight", true);
     private static MsConfig.Spec spec;
     private static final List<IntSetting> INT_SETTINGS = new ArrayList<>();
     private static final List<StunSetting> STUN_SETTINGS = new ArrayList<>();
@@ -78,6 +82,10 @@ public final class ServerConfig {
         MsEvents.onRegisterCommands(ServerConfig::registerCommand);
     }
 
+    public static boolean realLightEnabled() {
+        return spec != null && spec.isLoaded() && REAL_LIGHT.getAsBoolean();
+    }
+
     static void registerPayloads(MsNetwork.Registrar registrar) {
         registrar.playToClient(Changed.TYPE, Changed.CODEC, (payload, context) -> {
             // The integrated server's client already shares its config.
@@ -100,6 +108,10 @@ public final class ServerConfig {
                                         .suggests((c, builder) -> SharedSuggestionProvider.suggest(
                                                 ALLOWED_HOSTS.get().stream().map(String::valueOf), builder))
                                         .executes(c -> editHosts(c, false)))));
+        config.then(Commands.literal("realLight")
+                .executes(c -> show(c, "realLight", REAL_LIGHT.get()))
+                .then(Commands.argument("enabled", BoolArgumentType.bool())
+                        .executes(c -> set(c, REAL_LIGHT, "realLight", BoolArgumentType.getBool(c, "enabled")))));
         for (StunSetting setting : STUN_SETTINGS) {
             config.then(Commands.literal(setting.key())
                     .executes(c -> show(c, setting.key(), String.join(", ", setting.value().get())))

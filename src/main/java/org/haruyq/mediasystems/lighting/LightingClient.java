@@ -8,6 +8,7 @@ import static org.haruyq.mediasystems.client.PonderScenes.say;
 import org.haruyq.mediasystems.client.ClientFeature;
 import org.haruyq.mediasystems.blocks.video.VideoFeature;
 import org.haruyq.mediasystems.blocks.video.VideoPlayerBlock;
+import org.haruyq.mediasystems.lighting.floodlight.client.FloodlightClient;
 import org.haruyq.mediasystems.lighting.scene.SceneLightEngine;
 
 
@@ -30,6 +31,7 @@ public final class LightingClient implements ClientFeature {
     @Override
     public void register() {
         AnalysisPlayback.register();
+        FloodlightClient.register();
         LightingControls.register();
         LightingRenderer.register();
         LightingIllumination.register();
@@ -40,6 +42,7 @@ public final class LightingClient implements ClientFeature {
 
     @Override
     public void registerPonder(PonderSceneRegistrationHelper<ResourceLocation> helper) {
+        FloodlightClient.registerPonder(helper);
         helper.forComponents(LightingFeature.LIGHTING_CONSOLE.getId(), LightingFeature.LIGHTING_MONITOR.getId())
                 .addStoryBoard(PonderScenes.PLATE_5X5, LightingClient::lightingConsole);
         helper.forComponents(LightingFeature.STAGE_LIGHT.getId(), LightingFeature.STRIP_LIGHT.getId(),

@@ -29,6 +29,7 @@ import org.haruyq.mediasystems.items.instrument.WearableInstruments;
 import org.haruyq.mediasystems.pedalboard.PedalboardFeature;
 import org.haruyq.mediasystems.items.launcher.LauncherFeature;
 import org.haruyq.mediasystems.lighting.LightingFeature;
+import org.haruyq.mediasystems.lighting.floodlight.Floodlights;
 import org.haruyq.mediasystems.p2p.P2pFeature;
 import org.haruyq.mediasystems.screen.ScreenFeature;
 import org.haruyq.mediasystems.items.partybox.stage320.PartyBoxFeature;
@@ -124,13 +125,14 @@ public final class MediaSystemsMod {
                 DisplayFeature.DISPLAY_ITEM, DisplayFeature.IMAGE_VIEWER_ITEM));
         sections.put("lighting", List.of(
                 LightingFeature.STAGE_LIGHT_ITEM, LightingFeature.STRIP_LIGHT_ITEM, LightingFeature.LASER_PROJECTOR_ITEM,
-                LightingFeature.LIGHTING_CONSOLE_ITEM, LightingFeature.LIGHTING_MONITOR_ITEM));
+                Floodlights.FLOODLIGHT_ITEM, Floodlights.STADIUM_LIGHT_ITEM, Floodlights.STREET_LIGHT_ITEM,
+                Floodlights.LIGHT_POLE_ITEM, LightingFeature.LIGHTING_CONSOLE_ITEM, LightingFeature.LIGHTING_MONITOR_ITEM));
         sections.put("broadcast", List.of(
                 BroadcastFeature.BASE_ITEM, BroadcastFeature.MAST_ITEM, BroadcastFeature.HORN_ITEM,
                 BroadcastFeature.DIGITAL_HORN_ITEM, BroadcastFeature.ARRAY_ITEM,
                 RadioFeature.TRANSMITTER_ITEM, RadioFeature.MAST_ITEM, RadioFeature.ANTENNA_ITEM, BoomboxFeature.ITEM));
         sections.put("tools", List.of(
-                AudioFeature.RANGE_QUILL, LightingFeature.LIGHTING_LINK, VideoFeature.REMOTE));
+                AudioFeature.RANGE_QUILL, LightingFeature.LIGHTING_LINK, Floodlights.LIGHT_METER, VideoFeature.REMOTE));
         sections.put("portable", portable);
         return sections;
     }

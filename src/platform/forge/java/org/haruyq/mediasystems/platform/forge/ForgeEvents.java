@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -25,6 +26,8 @@ import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.level.ChunkEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.level.ChunkWatchEvent;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -80,6 +83,33 @@ public final class ForgeEvents implements MsEvents.Backend {
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent event) -> {
             if (event.phase == TickEvent.Phase.END) {
                 listener.accept(event.getServer());
+            }
+        });
+    }
+
+    @Override
+    public void onChunkLoaded(BiConsumer<Level, ChunkPos> listener) {
+        MinecraftForge.EVENT_BUS.addListener((ChunkEvent.Load event) -> {
+            if (event.getLevel() instanceof Level level) {
+                listener.accept(level, event.getChunk().getPos());
+            }
+        });
+    }
+
+    @Override
+    public void onChunkUnloaded(BiConsumer<Level, ChunkPos> listener) {
+        MinecraftForge.EVENT_BUS.addListener((ChunkEvent.Unload event) -> {
+            if (event.getLevel() instanceof Level level) {
+                listener.accept(level, event.getChunk().getPos());
+            }
+        });
+    }
+
+    @Override
+    public void onLevelUnloaded(Consumer<Level> listener) {
+        MinecraftForge.EVENT_BUS.addListener((LevelEvent.Unload event) -> {
+            if (event.getLevel() instanceof Level level) {
+                listener.accept(level);
             }
         });
     }

@@ -14,15 +14,26 @@ public final class ExternalTools {
     }
 
     public static Path require(String name, String configured, String source) throws IOException {
-        Path file = find(name, configured, System.getenv("PATH"));
+        Path file = locate(name, configured);
         if (file == null) {
-            throw new IOException("Install " + name + " from " + source + " and check its path");
+            throw new IOException("Install " + name + " from " + source + " in media_systems/deps or on PATH");
         }
         return file;
     }
 
     @Nullable
+    public static Path locate(String name, String configured) {
+        Path deps = name.equals("yt-dlp") || name.equals("deno") ? ClientFiles.DIR.resolve("deps").toAbsolutePath() : null;
+        return find(name, configured, System.getenv("PATH"), deps);
+    }
+
+    @Nullable
     static Path find(String name, String configured, @Nullable String path) {
+        return find(name, configured, path, null);
+    }
+
+    @Nullable
+    static Path find(String name, String configured, @Nullable String path, @Nullable Path deps) {
         if (!configured.isBlank() && !configured.equals(name)) {
             try {
                 Path file = Path.of(configured);
@@ -31,8 +42,14 @@ public final class ExternalTools {
                 return null;
             }
         }
+        String binary = File.separatorChar == '\\' ? name + ".exe" : name;
+        if (deps != null && (name.equals("yt-dlp") || name.equals("deno"))) {
+            Path file = deps.resolve(binary);
+            if (available(file)) return file;
+            String standalone = name.equals("yt-dlp") ? standalone() : null;
+            if (standalone != null && available(deps.resolve(standalone))) return deps.resolve(standalone);
+        }
         if (path != null) {
-            String binary = File.separatorChar == '\\' ? name + ".exe" : name;
             for (String entry : path.split(Pattern.quote(File.pathSeparator))) {
                 try {
                     Path file = Path.of(entry).resolve(binary);
@@ -44,6 +61,19 @@ public final class ExternalTools {
             }
         }
         return null;
+    }
+
+    @Nullable
+    private static String standalone() {
+        String platform = NativeLibraries.platform(System.getProperty("os.name", ""), System.getProperty("os.arch", ""));
+        if (platform == null) return null;
+        return switch (platform) {
+            case "windows-aarch64" -> "yt-dlp_arm64.exe";
+            case "macos-x86_64", "macos-aarch64" -> "yt-dlp_macos";
+            case "linux-x86_64" -> "yt-dlp_linux";
+            case "linux-aarch64" -> "yt-dlp_linux_aarch64";
+            default -> null;
+        };
     }
 
     private static boolean available(Path file) {

@@ -1,10 +1,11 @@
 package org.haruyq.mediasystems.playback;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
+import org.haruyq.mediasystems.client.NativeLibraries;
 import org.jetbrains.annotations.Nullable;
 
 import com.mojang.logging.LogUtils;
@@ -16,17 +17,19 @@ import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
 import com.sun.jna.ptr.IntByReference;
 
-/** The locally installed libvlc 3, bound with JNA. */
+/** The bundled libvlc 3, bound with JNA. */
 final class Vlc {
     /** The VLC options every player shares; each media adds its own (see NativeMediaResolver.Prepared). */
     private static final String[] ARGS = {
-            "--quiet", "--no-video-title-show", "--no-snapshot-preview", "--no-osd", "--no-stats",
+            "--quiet", "--no-plugins-cache", "--no-video-title-show", "--no-snapshot-preview", "--no-osd", "--no-stats",
             "--no-metadata-network-access", "--http-reconnect"};
     /** Set once VLC is loaded; read {@link #missing} first. */
     @Nullable
     static volatile Lib LIB;
     @Nullable
     static volatile Pointer INSTANCE;
+    @Nullable
+    private static NativeLibrary core;
     @Nullable
     private static volatile String missing;
 
@@ -56,7 +59,6 @@ final class Vlc {
     private static void tryLoad() {
         try {
             Lib lib = load();
-            // The computer's own VLC may be VLC 4, whose calls differ from these.
             String version = lib.libvlc_get_version();
             if (version == null || !version.startsWith("3.")) {
                 LogUtils.getLogger().warn("VLC {} is installed, not VLC 3", version);
@@ -72,49 +74,25 @@ final class Vlc {
             INSTANCE = instance;
             missing = null;
             LogUtils.getLogger().info("VLC is ready");
-        } catch (RuntimeException | LinkageError e) {
+        } catch (IOException | RuntimeException | LinkageError e) {
             LogUtils.getLogger().warn("VLC could not be loaded; discs and displays can't play media", e);
-            missing = "Install VLC 3 (videolan.org) and restart Minecraft to play media";
+            missing = "The bundled VLC library could not start. Check the Minecraft log.";
         }
     }
 
-    private static Lib load() {
+    private static Lib load() throws IOException {
         Map<String, Object> options = Map.of(Library.OPTION_STRING_ENCODING, StandardCharsets.UTF_8.name());
+        Path dir = NativeLibraries.directory("vlc");
         if (Platform.isWindows()) {
-            String root = System.getenv("ProgramFiles");
-            Path dir = Path.of(root == null ? "C:\\Program Files" : root, "VideoLAN", "VLC");
-            // libvlc.dll needs libvlccore.dll; VLC finds its plugins next to it.
-            NativeLibrary.getInstance(dir.resolve("libvlccore.dll").toString());
+            core = NativeLibrary.getInstance(dir.resolve("libvlccore.dll").toString());
             return Native.load(dir.resolve("libvlc.dll").toString(), Lib.class, options);
         }
         if (Platform.isMac()) {
-            Path existing = existingMacVlc();
-            if (existing != null) {
-                return loadMacFrom(existing.resolve("lib"), existing.resolve("plugins"), options);
-            }
+            Native.load("c", LibC.class).setenv("VLC_PLUGIN_PATH", dir.resolve("plugins").toString(), 1);
+            core = NativeLibrary.getInstance(dir.resolve("lib/libvlccore.dylib").toString());
+            return Native.load(dir.resolve("lib/libvlc.dylib").toString(), Lib.class, options);
         }
-        return Native.load("vlc", Lib.class, options);
-    }
-
-    @Nullable
-    private static Path existingMacVlc() {
-        String home = System.getProperty("user.home", "");
-        for (Path base : java.util.List.of(Path.of("/Applications/VLC.app/Contents/MacOS"),
-                Path.of(home, "Applications/VLC.app/Contents/MacOS"))) {
-            if (Files.isRegularFile(base.resolve("lib/libvlc.dylib"))
-                    && Files.isDirectory(base.resolve("plugins"))) {
-                return base;
-            }
-        }
-        return null;
-    }
-
-    private static Lib loadMacFrom(Path libDir, Path pluginsDir, Map<String, Object> options) {
-        if (Files.isDirectory(pluginsDir)) {
-            Native.load("c", LibC.class).setenv("VLC_PLUGIN_PATH", pluginsDir.toAbsolutePath().toString(), 1);
-        }
-        NativeLibrary.getInstance(libDir.resolve("libvlccore.dylib").toAbsolutePath().toString());
-        return Native.load(libDir.resolve("libvlc.dylib").toAbsolutePath().toString(), Lib.class, options);
+        return Native.load(dir.resolve("libvlc.so.5").toString(), Lib.class, options);
     }
 
     private interface LibC extends Library {

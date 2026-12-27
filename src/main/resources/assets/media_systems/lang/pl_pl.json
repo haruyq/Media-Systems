@@ -429,7 +429,7 @@
   "media_systems.screen_server.showing": "Udostępniane: %s",
   "media_systems.screen_server.host": "Nadaje: %s",
   "block.media_systems.screen_share_monitor": "Monitor",
-  "media_systems.tools.notice": "Media Systems korzysta z opcjonalnych programów do odtwarzania i udostępniania. Instaluj je ręcznie z zaufanych źródeł na własne ryzyko. Zobacz informacje o wydaniu.",
+  "media_systems.tools.notice": "Niektóre strony wymagają yt-dlp i Deno. Zainstaluj oficjalne wersje w media_systems/deps na własne ryzyko.",
   "media_systems.screen_share.title": "Udostępnianie ekranu",
   "media_systems.screen_share.apps": "Aplikacje",
   "media_systems.screen_share.screens": "Cały ekran",

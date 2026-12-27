@@ -1,28 +1,27 @@
 package org.haruyq.mediasystems.screen;
 
+import org.haruyq.mediasystems.platform.MsMath;
 import org.haruyq.mediasystems.platform.MsThreads;
 
-import org.haruyq.mediasystems.platform.MsMath;
-
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 
-import org.haruyq.mediasystems.client.ClientConfig;
+import org.haruyq.mediasystems.client.NativeLibraries;
 import org.jetbrains.annotations.Nullable;
 
 import com.mojang.logging.LogUtils;
+import com.sun.jna.Callback;
+import com.sun.jna.Library;
+import com.sun.jna.Native;
+import com.sun.jna.Pointer;
 
 /**
  * A screen share's sound: cms-screen-audio (tools/screen-audio) takes each source — an app's (its process tree),
@@ -34,11 +33,11 @@ final class ScreenSound implements AutoCloseable {
     /** Chunks a source may get ahead of the mix before its oldest go: its clock and ours drift apart. */
     private static final int MAX_QUEUED = 6;
 
-    /** A microphone or other capture device, as the exe lists it. */
+    /** A microphone or other capture device, as the OS lists it. */
     record Device(String id, String name) {
     }
 
-    private final List<Process> processes = new ArrayList<>();
+    private volatile boolean stopped;
     private final List<ArrayDeque<byte[]>> queues = new ArrayList<>();
     /** How loud the mix goes out, in percent: 100 as heard, up to 200. */
     private final IntSupplier volume;
@@ -47,49 +46,56 @@ final class ScreenSound implements AutoCloseable {
     /** The loudest sample of the last chunk, 0..1, for the preview's meter. */
     volatile float level;
 
-    /**
-     * Each of {@code sources} (the exe's arguments, as {@code include <pid>}) mixed into {@code out} every 10 ms, at
-     * {@code volume} percent.
-     */
-    ScreenSound(Path exe, List<List<String>> sources, IntSupplier volume, Consumer<byte[]> out) throws IOException {
+    private interface Output extends Callback {
+        int write(Pointer data, int bytes);
+    }
+
+    private interface Capture extends Library {
+        int cms_audio(String mode, String target, Output out, byte[] error, int size);
+    }
+
+    private static Capture library() throws IOException {
+        return NativeLibraries.load("audio", "cms-screen-audio", Capture.class);
+    }
+
+    ScreenSound(List<List<String>> sources, IntSupplier volume, Consumer<byte[]> out) throws IOException {
         this.volume = volume;
-        try {
-            for (List<String> source : sources) {
-                List<String> command = new ArrayList<>(List.of(exe.toString()));
-                command.addAll(source);
-                Process process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.PIPE).start();
-                ArrayDeque<byte[]> queue = new ArrayDeque<>();
-                processes.add(process);
-                queues.add(queue);
-                MsThreads.startDaemon("CMS screen sound source", () -> read(process, queue));
-            }
-        } catch (IOException failed) {
-            close();
-            throw failed;
+        Capture capture = library();
+        for (List<String> source : sources) {
+            ArrayDeque<byte[]> queue = new ArrayDeque<>();
+            queues.add(queue);
+            MsThreads.startDaemon("CMS screen sound source", () -> read(capture, source, queue));
         }
         mixer.scheduleAtFixedRate(() -> out.accept(mix()), 10, 10, TimeUnit.MILLISECONDS);
     }
 
-    private static void read(Process process, ArrayDeque<byte[]> queue) {
-        try (InputStream in = process.getInputStream()) {
-            while (true) {
-                byte[] chunk = in.readNBytes(CHUNK);
-                if (chunk.length < CHUNK) {
-                    break;
-                }
-                synchronized (queue) {
-                    queue.addLast(chunk);
-                    while (queue.size() > MAX_QUEUED) {
-                        queue.removeFirst();
+    private void read(Capture capture, List<String> source, ArrayDeque<byte[]> queue) {
+        byte[] error = new byte[512];
+        int result = capture.cms_audio(source.get(0), source.get(1), new Output() {
+            private byte[] chunk = new byte[CHUNK];
+            private int used;
+
+            @Override
+            public int write(Pointer data, int bytes) {
+                for (int offset = 0; offset < bytes && !stopped;) {
+                    int n = Math.min(bytes - offset, CHUNK - used);
+                    data.read(offset, chunk, used, n);
+                    offset += n;
+                    used += n;
+                    if (used == CHUNK) {
+                        synchronized (queue) {
+                            queue.addLast(chunk);
+                            while (queue.size() > MAX_QUEUED) queue.removeFirst();
+                        }
+                        used = 0;
+                        chunk = new byte[CHUNK];
                     }
                 }
+                return stopped ? 0 : 1;
             }
-            String why = new String(process.getErrorStream().readNBytes(512), StandardCharsets.UTF_8).trim();
-            if (!why.isEmpty()) {
-                LogUtils.getLogger().warn("Screen share sound source stopped: {}", why);
-            }
-        } catch (IOException closed) {
-            // stopped
+        }, error, error.length);
+        if (result < 0 && !stopped) {
+            LogUtils.getLogger().warn("Screen share sound source stopped: {}", Native.toString(error, StandardCharsets.UTF_8));
         }
     }
 
@@ -121,94 +127,35 @@ final class ScreenSound implements AutoCloseable {
 
     @Override
     public void close() {
+        stopped = true;
         mixer.shutdownNow();
-        // Closing its input ends the exe (it reads stdin for this); killing it is the fallback.
-        for (Process process : processes) {
-            try {
-                process.getOutputStream().close();
-            } catch (IOException ignored) {
-            }
-            process.destroy();
-        }
     }
 
-    /** The capture devices the exe lists (microphones and the like); none if it can't. */
-    static List<Device> devices(Path exe) {
+    static List<Device> devices() throws IOException {
         List<Device> devices = new ArrayList<>();
-        try {
-            Process list = new ProcessBuilder(exe.toString(), "list").redirectErrorStream(true).start();
-            list.getOutputStream().close();
-            String text = new String(list.getInputStream().readNBytes(64 * 1024), StandardCharsets.UTF_8);
-            if (list.waitFor(5, TimeUnit.SECONDS) && list.exitValue() == 0) {
-                for (String line : text.split("\r?\n")) {
-                    String[] parts = line.split("\t", 2);
-                    if (parts.length == 2) {
-                        devices.add(new Device(parts[0], parts[1]));
-                    }
-                }
-            }
-        } catch (IOException e) {
-            LogUtils.getLogger().warn("Could not list capture devices: {}", e.toString());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        byte[] error = new byte[512];
+        int result = library().cms_audio("list", "", (data, bytes) -> {
+            String line = new String(data.getByteArray(0, bytes), StandardCharsets.UTF_8).stripTrailing();
+            int tab = line.indexOf('\t');
+            if (tab > 0) devices.add(new Device(line.substring(0, tab), line.substring(tab + 1)));
+            return 1;
+        }, error, error.length);
+        if (result < 0) throw new IOException(Native.toString(error, StandardCharsets.UTF_8));
         return devices;
     }
 
-    /** Resolves the owner PID of a Linux X11 or macOS window via the configured helper; 0 if unavailable. */
-    static int windowPid(Path exe, long windowId) {
-        if (windowId == 0) {
-            return 0;
-        }
-        try {
-            Process proc = new ProcessBuilder(exe.toString(), "window-pid", Long.toUnsignedString(windowId))
-                    .redirectErrorStream(true).start();
-            proc.getOutputStream().close();
-            String text = new String(proc.getInputStream().readNBytes(256), StandardCharsets.UTF_8).trim();
-            if (proc.waitFor(2, TimeUnit.SECONDS) && proc.exitValue() == 0 && !text.isEmpty()) {
-                return Integer.parseInt(text);
-            }
-        } catch (IOException | NumberFormatException ignored) {
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        return 0;
+    static int windowPid(long windowId) throws IOException {
+        byte[] error = new byte[512];
+        return Math.max(0, library().cms_audio("window-pid", Long.toUnsignedString(windowId), (data, bytes) -> 1,
+                error, error.length));
     }
 
-    /** Platforms supported by screen sharing. */
     @Nullable
     static String platform(String osName, String osArch) {
-        String os = osName.toLowerCase(Locale.ROOT), arch = osArch.toLowerCase(Locale.ROOT);
-        boolean x64 = arch.equals("amd64") || arch.equals("x86_64");
-        boolean arm64 = arch.equals("aarch64") || arch.equals("arm64");
-        if (os.startsWith("windows")) {
-            // Windows on ARM runs the x64 helper transparently under emulation.
-            return x64 || arm64 ? "windows-x86_64" : null;
-        }
-        if (os.startsWith("linux")) {
-            return x64 ? "linux-x86_64" : arm64 ? "linux-aarch64" : null;
-        }
-        if (os.startsWith("mac")) {
-            return x64 ? "macos-x86_64" : arm64 ? "macos-aarch64" : null;
-        }
-        return null;
+        return NativeLibraries.platform(osName, osArch);
     }
 
     static boolean supported() {
         return platform(System.getProperty("os.name", ""), System.getProperty("os.arch", "")) != null;
-    }
-
-    static Path exe() throws IOException {
-        String configured = ClientConfig.SCREEN_AUDIO_PATH.get();
-        if (!configured.isBlank()) {
-            try {
-                Path file = Path.of(configured);
-                if (file.isAbsolute() && Files.isRegularFile(file) && Files.isExecutable(file)) {
-                    return file;
-                }
-            } catch (java.nio.file.InvalidPathException ignored) {
-            }
-        }
-        throw new IOException("Set screenAudioPath to your installed cms-screen-audio for audio capture");
     }
 }

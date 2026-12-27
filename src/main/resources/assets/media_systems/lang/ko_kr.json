@@ -429,7 +429,7 @@
   "media_systems.screen_server.showing": "공유 중: %s",
   "media_systems.screen_server.host": "공유자: %s",
   "block.media_systems.screen_share_monitor": "모니터",
-  "media_systems.tools.notice": "Media Systems의 일부 재생 및 공유 기능에는 외부 도구가 필요합니다. 릴리스 노트를 확인하고 신뢰할 수 있는 출처에서 본인 책임하에 직접 설치하세요.",
+  "media_systems.tools.notice": "일부 사이트의 재생에는 yt-dlp와 Deno가 필요합니다. 공식 배포처에서 받아 본인 책임하에 media_systems/deps에 넣으세요.",
   "media_systems.screen_share.title": "화면 공유",
   "media_systems.screen_share.apps": "애플리케이션",
   "media_systems.screen_share.screens": "전체 화면",

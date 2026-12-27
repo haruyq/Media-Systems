@@ -429,7 +429,7 @@
   "media_systems.screen_server.showing": "共有中: %s",
   "media_systems.screen_server.host": "配信者: %s",
   "block.media_systems.screen_share_monitor": "モニター",
-  "media_systems.tools.notice": "Media Systems の再生・共有機能には外部ツールを使うものがあります。リリースノートを確認し、信頼できる配布元から自己責任で導入してください。",
+  "media_systems.tools.notice": "一部のサイトの再生には yt-dlp と Deno が必要です。公式配布元から入手し、自己責任で media_systems/deps に配置してください。",
   "media_systems.screen_share.title": "画面共有",
   "media_systems.screen_share.apps": "アプリケーション",
   "media_systems.screen_share.screens": "画面全体",

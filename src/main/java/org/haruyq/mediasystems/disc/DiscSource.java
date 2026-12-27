@@ -171,13 +171,9 @@ public record DiscSource(String ffmpeg, Path root, boolean bluray, int title, do
         if (access == null) unencrypted(root, bluray);
         BlurayPlaylist playlist = bluray ? BlurayPlaylist.open(root, title) : null;
         DiscSource source = new DiscSource(ffmpeg, root, bluray, title, 0, playlist, access);
-        List<String> command = new ArrayList<>(List.of(ffprobe, "-v", "error"));
-        command.addAll(source.input());
-        command.addAll(List.of("-show_entries", "format=duration:stream=codec_type,codec_name,channels,avg_frame_rate,field_order:stream_tags=language",
-                "-of", "json"));
         try {
-            var info = JsonParser.parseString(new String(run(command, source.stdin(), 256 * 1024, 60, access), java.nio.charset.StandardCharsets.UTF_8))
-                    .getAsJsonObject();
+            byte[] metadata = source.bundled() ? LibAv.probe(source) : source.probe(ffprobe);
+            var info = JsonParser.parseString(new String(metadata, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
             double duration = playlist == null ? info.getAsJsonObject("format").get("duration").getAsDouble() : playlist.duration();
             boolean video = false;
             int frames = 0;
@@ -209,6 +205,18 @@ public record DiscSource(String ffmpeg, Path root, boolean bluray, int title, do
         } catch (RuntimeException invalid) {
             throw new IOException("FFprobe could not read this disc title; check the selected title and FFmpeg's disc support");
         }
+    }
+
+    boolean bundled() {
+        return ffmpeg.isEmpty() && access == null;
+    }
+
+    private byte[] probe(String ffprobe) throws IOException {
+        List<String> command = new ArrayList<>(List.of(ffprobe, "-v", "error"));
+        command.addAll(input());
+        command.addAll(List.of("-show_entries", "format=duration:stream=codec_type,codec_name,channels,avg_frame_rate,field_order:stream_tags=language",
+                "-of", "json"));
+        return run(command, stdin(), 256 * 1024, 60, access);
     }
 
     /**
@@ -375,6 +383,10 @@ public record DiscSource(String ffmpeg, Path root, boolean bluray, int title, do
                         : List.of("h264_nvenc", "h264_qsv", "h264_amf");
         for (String encoder : candidates) {
             try {
+                if (bundled()) {
+                    LibAv.checkEncoder(this, encoder);
+                    return encoder;
+                }
                 run(List.of(ffmpeg, "-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=s=1920x1080:r=60",
                         "-frames:v", "1", "-c:v", encoder, "-f", "null", "-"), 1024, 10);
                 return encoder;
@@ -393,9 +405,10 @@ public record DiscSource(String ffmpeg, Path root, boolean bluray, int title, do
             return encodeCd(segment, seconds);
         }
         int subtitle = tracks.subtitle();
-        return run(command(segment, seconds, quality, encoder, false, subtitle),
-                playlist == null ? new byte[0] : playlist.concat(root, segment * SEGMENT_SECONDS, seconds, preroll(subtitle), access),
-                MAX_SEGMENT_BYTES, 30, access);
+        int before = playlist == null ? 0 : preroll(subtitle);
+        byte[] data = playlist == null ? new byte[0] : playlist.concat(root, segment * SEGMENT_SECONDS, seconds, before, access);
+        if (bundled()) return LibAv.encode(this, data, quality, encoder, subtitle, segment, seconds, before, -1);
+        return run(command(segment, seconds, quality, encoder, false, subtitle), data, MAX_SEGMENT_BYTES, 30, access);
     }
 
     /**
@@ -411,6 +424,9 @@ public record DiscSource(String ffmpeg, Path root, boolean bluray, int title, do
         byte[] read = cd.read(sector, (int) ((to + CdAudio.SECTOR_SAMPLES - 1) / CdAudio.SECTOR_SAMPLES - sector));
         byte[] samples = java.util.Arrays.copyOfRange(read, (int) (from - sector * CdAudio.SECTOR_SAMPLES) * 4,
                 (int) (to - sector * CdAudio.SECTOR_SAMPLES) * 4);
+        if (bundled()) {
+            return LibAv.encode(this, samples, DVD, "ac3", -1, segment, seconds, 0, (int) ((start - from) * 160 / 147));
+        }
         List<String> command = new ArrayList<>(List.of(ffmpeg, "-hide_banner", "-v", "error", "-f", "s16le",
                 "-ar", Integer.toString(CdAudio.RATE), "-ac", "2", "-i", "pipe:0",
                 "-af", "aresample=48000,atrim=start_sample=" + (start - from) * 160 / 147 + ",asetpts=PTS-STARTPTS,apad,atrim=duration="
@@ -432,6 +448,7 @@ public record DiscSource(String ffmpeg, Path root, boolean bluray, int title, do
      * back and forth at every boundary; one pass only seeks where it starts.
      */
     DiscRun run(int segment, Quality quality, String encoder) throws IOException {
+        if (bundled()) return new DiscRun(this, quality, encoder, segment);
         return new DiscRun(command(segment, duration - (double) segment * SEGMENT_SECONDS, quality, encoder, true,
                 tracks.subtitle()), access, quality, encoder, segment);
     }

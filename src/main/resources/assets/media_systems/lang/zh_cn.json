@@ -429,7 +429,7 @@
   "media_systems.screen_server.showing": "正在共享：%s",
   "media_systems.screen_server.host": "共享者：%s",
   "block.media_systems.screen_share_monitor": "显示器",
-  "media_systems.tools.notice": "Media Systems 的部分播放和共享功能需要外部工具。请查看发行说明，仅从可信来源手动安装，风险自负。",
+  "media_systems.tools.notice": "部分网站需要 yt-dlp 和 Deno。请从官方来源下载并自行承担风险，将它们放入 media_systems/deps。",
   "media_systems.screen_share.title": "屏幕共享",
   "media_systems.screen_share.apps": "应用程序",
   "media_systems.screen_share.screens": "整个屏幕",

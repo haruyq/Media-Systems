@@ -40,6 +40,47 @@ final class DiscRun implements AutoCloseable {
     private int next;
     private boolean ended;
 
+    DiscRun(DiscSource disc, DiscSource.Quality quality, String encoder, int first) {
+        this.quality = quality;
+        this.encoder = encoder;
+        next = first;
+        process = null;
+        errorReader = null;
+        access = null;
+        reader = MsThreads.startDaemon("CMS disc encoder", () -> {
+            Sink publish = publish();
+            Splitter splitter = new Splitter(DiscSource.MAX_SEGMENT_BYTES, publish);
+            try {
+                LibAv.continuous(disc, first, quality, encoder, (kind, bytes) -> splitter.write(bytes));
+                byte[] tail = splitter.tail();
+                if (tail.length > 0) publish.accept(tail);
+            } catch (IOException failed) {
+                failure = failed;
+            } catch (InterruptedException closed) {
+                return;
+            }
+            try {
+                segments.put(END);
+            } catch (InterruptedException closed) {
+                // The reader was stopped.
+            }
+        });
+    }
+
+    private Sink publish() {
+        long[] from = {System.nanoTime()};
+        return segment -> {
+            long took = System.nanoTime() - from[0];
+            if (startNanos == 0) {
+                startNanos = took;
+            } else {
+                stepNanos = took;
+            }
+            segments.put(segment);
+            from[0] = System.nanoTime();
+        };
+    }
+
     DiscRun(List<String> command, DiscAccess access, DiscSource.Quality quality, String encoder, int first) throws IOException {
         this.access = access;
         this.quality = quality;
@@ -66,17 +107,7 @@ final class DiscRun implements AutoCloseable {
         });
         reader = MsThreads.startVirtual(() -> {
             try (InputStream out = process.getInputStream()) {
-                long[] from = {System.nanoTime()};
-                Sink publish = segment -> {
-                    long took = System.nanoTime() - from[0];
-                    if (startNanos == 0) {
-                        startNanos = took;
-                    } else {
-                        stepNanos = took;
-                    }
-                    segments.put(segment);
-                    from[0] = System.nanoTime();
-                };
+                Sink publish = publish();
                 byte[] tail = split(out, DiscSource.MAX_SEGMENT_BYTES, publish);
                 finish(tail, publish);
             } catch (IOException e) {
@@ -158,8 +189,10 @@ final class DiscRun implements AutoCloseable {
 
     @Override
     public void close() {
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
-        process.destroyForcibly();
+        if (process != null) {
+            process.descendants().forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+        }
         reader.interrupt();
     }
 
@@ -174,12 +207,38 @@ final class DiscRun implements AutoCloseable {
      * PMT. Returns the final segment, which still needs the process's exit status before it can be published.
      */
     static byte[] split(InputStream in, int limit, Sink sink) throws IOException, InterruptedException {
-        ByteArrayOutputStream header = new ByteArrayOutputStream(), current = new ByteArrayOutputStream();
-        byte[] packet = new byte[TS];
-        int pmt = -1;
-        long first = -1;
-        long boundary = 0;
-        while (in.readNBytes(packet, 0, TS) == TS) {
+        Splitter splitter = new Splitter(limit, sink);
+        while (in.readNBytes(splitter.packet, 0, TS) == TS) splitter.accept();
+        return splitter.tail();
+    }
+
+    private static final class Splitter {
+        private final ByteArrayOutputStream header = new ByteArrayOutputStream(), current = new ByteArrayOutputStream();
+        private final byte[] packet = new byte[TS];
+        private final int limit;
+        private final Sink sink;
+        private int pmt = -1, used;
+        private long first = -1, boundary;
+
+        Splitter(int limit, Sink sink) {
+            this.limit = limit;
+            this.sink = sink;
+        }
+
+        void write(byte[] bytes) throws IOException, InterruptedException {
+            for (int offset = 0; offset < bytes.length;) {
+                int length = Math.min(bytes.length - offset, TS - used);
+                System.arraycopy(bytes, offset, packet, used, length);
+                used += length;
+                offset += length;
+                if (used == TS) {
+                    accept();
+                    used = 0;
+                }
+            }
+        }
+
+        void accept() throws IOException, InterruptedException {
             if (packet[0] != 0x47) {
                 throw new IOException("The disc encoder produced an invalid MPEG-TS stream");
             }
@@ -209,7 +268,11 @@ final class DiscRun implements AutoCloseable {
                 throw new IOException("The disc encoder exceeded its output limit");
             }
         }
-        return first >= 0 ? current.toByteArray() : END;
+
+        byte[] tail() throws IOException {
+            if (used != 0) throw new IOException("Incomplete MPEG-TS packet");
+            return first >= 0 ? current.toByteArray() : END;
+        }
     }
 
     /** The PTS of a video PES starting in this TS packet, or -1. */

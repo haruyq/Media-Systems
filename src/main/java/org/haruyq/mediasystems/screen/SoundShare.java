@@ -16,7 +16,7 @@ import dev.onvoid.webrtc.media.video.VideoTrackSink;
 
 /**
  * This player's share of sound alone, while it runs: one app's (a DJ controller's rekordbox) or a capture device's,
- * taken by cms-screen-audio.exe (see ScreenSound) and sent to each listener over the player's own P2P session, under
+ * taken by cms-screen-audio (see ScreenSound) and sent to each listener over the player's own P2P session, under
  * a screen share's kind of link. A session carries one sound, so it and a screen share end each other.
  */
 public final class SoundShare implements ScreenPlayer.Feed {
@@ -29,7 +29,7 @@ public final class SoundShare implements ScreenPlayer.Feed {
 
     private SoundShare(UUID owner, List<String> source) throws IOException {
         url = new DiscUrl(owner, UUID.randomUUID(), true);
-        sound = new ScreenSound(ScreenSound.exe(), List.of(source), () -> 100, this::heard);
+        sound = new ScreenSound(List.of(source), () -> 100, this::heard);
     }
 
     @Nullable
@@ -38,7 +38,7 @@ public final class SoundShare implements ScreenPlayer.Feed {
     }
 
     /**
-     * Shares {@code source} (the exe's arguments: {@code include <pid>} or {@code device <id>}) as {@code owner}, in
+     * Shares {@code source} ({@code include <pid>} or {@code device <id>}) as {@code owner}, in
      * place of any share before. Off the game thread; the owner's P2P session is up already (see P2pClient#connect).
      */
     public static SoundShare start(UUID owner, List<String> source) throws IOException {
@@ -60,7 +60,7 @@ public final class SoundShare implements ScreenPlayer.Feed {
 
     /** The capture devices a share may take its sound from, as ids and names. Off the game thread. */
     public static List<String[]> devices() throws IOException {
-        return ScreenSound.devices(ScreenSound.exe()).stream().map(device -> new String[]{device.id(), device.name()}).toList();
+        return ScreenSound.devices().stream().map(device -> new String[]{device.id(), device.name()}).toList();
     }
 
     /** The loudest sample of the last 10 ms, 0 to 1. */

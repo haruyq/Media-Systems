@@ -16,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import org.haruyq.mediasystems.client.ClientConfig;
 import org.haruyq.mediasystems.client.ExternalTools;
 import org.haruyq.mediasystems.stream.ProviderUrls;
 import org.haruyq.mediasystems.stream.Streams;
@@ -215,9 +216,14 @@ public final class YtDlp {
     /** {@link #run}, giving {@code lines} each line yt-dlp writes, from either of its threads, as it writes it. */
     static String run(URI page, long timeoutSeconds, Consumer<String> lines, String... options)
             throws IOException, InterruptedException {
-        var ytDlp = ExternalTools.require("yt-dlp", "", "github.com/yt-dlp/yt-dlp/releases");
+        var ytDlp = ExternalTools.require("yt-dlp", ClientConfig.YT_DLP_PATH.get(), "github.com/yt-dlp/yt-dlp/releases");
         List<String> command = new ArrayList<>(List.of(ytDlp.toString(), "--ignore-config", "--no-plugin-dirs",
                 "--no-remote-components", "--no-warnings", "--no-playlist", "--encoding", "utf-8"));
+        var deno = ExternalTools.locate("deno", ClientConfig.DENO_PATH.get());
+        command.add("--no-js-runtimes");
+        if (deno != null) {
+            command.addAll(List.of("--js-runtimes", "deno:" + deno));
+        }
         command.addAll(List.of(options));
         command.add("--");
         command.add(page.toString());

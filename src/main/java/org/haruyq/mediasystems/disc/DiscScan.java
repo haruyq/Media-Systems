@@ -47,7 +47,11 @@ final class DiscScan {
         CompletableFuture<Void> result = new CompletableFuture<>();
         MsThreads.startDaemon("CMS disc scan", () -> {
             try {
-                run(port -> disc.scan(WIDTH, HEIGHT, FPS, threads, port), disc.stdin(), disc.access(), tap, result);
+                if (disc.bundled()) {
+                    LibAv.scan(disc, tap, threads, result);
+                } else {
+                    run(port -> disc.scan(WIDTH, HEIGHT, FPS, threads, port), disc.stdin(), disc.access(), tap, result);
+                }
                 result.complete(null);
             } catch (Throwable failed) {
                 result.completeExceptionally(failed);

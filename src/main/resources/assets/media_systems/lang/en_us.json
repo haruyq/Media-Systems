@@ -429,7 +429,7 @@
   "media_systems.screen_server.showing": "Sharing: %s",
   "media_systems.screen_server.host": "Shared by %s",
   "block.media_systems.screen_share_monitor": "Monitor",
-  "media_systems.tools.notice": "Media Systems uses optional external tools for playback and sharing. Install them manually from trusted sources at your own risk. See the release notes for setup.",
+  "media_systems.tools.notice": "Some websites require yt-dlp and Deno. Install official copies in media_systems/deps at your own risk.",
   "media_systems.screen_share.title": "Screen Share",
   "media_systems.screen_share.apps": "Applications",
   "media_systems.screen_share.screens": "Entire Screen",

@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.concurrent.Semaphore;
 
 import org.haruyq.mediasystems.SableCompat;
+import org.haruyq.mediasystems.client.ClientFiles;
 import org.haruyq.mediasystems.api.audio.client.SpatialAudio;
 import org.haruyq.mediasystems.api.media.Speakers;
 import org.haruyq.mediasystems.audio.AcousticProbe;
@@ -602,7 +603,14 @@ public final class ClientStreams {
             }
         });
         MsClientEvents.onClientSetup(() -> {
-            MsThreads.startDaemon("CMS VLC loader", Vlc::preload);
+            MsThreads.startDaemon("CMS VLC loader", () -> {
+                try {
+                    java.nio.file.Files.createDirectories(ClientFiles.DIR.resolve("deps"));
+                } catch (java.io.IOException failed) {
+                    LogUtils.getLogger().warn("Could not create media_systems/deps", failed);
+                }
+                Vlc.preload();
+            });
             if (SpatialAudioClient.isActive()) {
                 LogUtils.getLogger().info("CMS built-in spatial acoustics engine enabled (unlimited speakers, 16ch FDN hall reverb)");
             } else if (SoundPhysicsCompat.available()) {

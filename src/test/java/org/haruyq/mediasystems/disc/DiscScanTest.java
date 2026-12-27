@@ -53,6 +53,18 @@ class DiscScanTest {
     }
 
     @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "CMS_NATIVE_TEST", matches = "1")
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "CMS_DISC_DVD_FIXTURE", matches = ".+")
+    void bundledScanProducesTimedPicturesAndAudio() throws Exception {
+        try (var disc = DiscSource.open("", "", Path.of(System.getenv("CMS_DISC_DVD_FIXTURE")), 1)) {
+            Counted tap = new Counted();
+            DiscScan.start(disc, tap).get(60, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(disc.duration(), tap.pictures.get() / 10.0, 0.25);
+            assertEquals(disc.duration(), tap.samples.get() / 48000.0, 0.25);
+        }
+    }
+
+    @Test
     void givesATapTheSoundAndPicturesOfTheWholeTitleWithTheirTimes() throws Exception {
         assumeTrue(onPath("ffmpeg"), "FFmpeg is not on the PATH");
         Counted tap = new Counted();

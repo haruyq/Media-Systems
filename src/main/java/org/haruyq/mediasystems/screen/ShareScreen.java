@@ -12,7 +12,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.haruyq.mediasystems.MediaSystems;
-import org.haruyq.mediasystems.client.ClientConfig;
 import org.haruyq.mediasystems.client.ClientFiles;
 import org.haruyq.mediasystems.p2p.Transport;
 import org.haruyq.mediasystems.playback.VideoFrame;
@@ -358,12 +357,9 @@ public final class ShareScreen extends Screen {
                         .withStyle(ChatFormatting.RED));
             }
         });
-        if (ClientConfig.SCREEN_AUDIO_PATH.get().isBlank()) {
-            return;
-        }
         MsThreads.startDaemon("CMS screen share sound devices", () -> {
             try {
-                List<ScreenSound.Device> listed = ScreenSound.devices(ScreenSound.exe());
+                List<ScreenSound.Device> listed = ScreenSound.devices();
                 mc.execute(() -> {
                     devices = listed;
                     if (picking) {

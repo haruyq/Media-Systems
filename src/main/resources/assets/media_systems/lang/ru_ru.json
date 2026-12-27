@@ -429,7 +429,7 @@
   "media_systems.screen_server.showing": "Трансляция: %s",
   "media_systems.screen_server.host": "Ведущий: %s",
   "block.media_systems.screen_share_monitor": "Монитор",
-  "media_systems.tools.notice": "Некоторым функциям воспроизведения и трансляции Media Systems нужны внешние программы. Устанавливайте их вручную из надёжных источников на свой риск. См. примечания к выпуску.",
+  "media_systems.tools.notice": "Для некоторых сайтов нужны yt-dlp и Deno. Установите официальные версии в media_systems/deps на свой риск.",
   "media_systems.screen_share.title": "Демонстрация экрана",
   "media_systems.screen_share.apps": "Приложения",
   "media_systems.screen_share.screens": "Весь экран",

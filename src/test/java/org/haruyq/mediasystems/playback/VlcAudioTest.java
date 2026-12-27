@@ -25,6 +25,14 @@ class VlcAudioTest {
     private int fed;
 
     @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "CMS_NATIVE_TEST", matches = "1")
+    void bundledPlayerLoadsItsPlugins() {
+        assertNull(Vlc.missing());
+        assertNotNull(Vlc.INSTANCE);
+        assertTrue(Vlc.LIB.libvlc_get_version().startsWith("3."));
+    }
+
+    @Test
     void callbacksKeepStandbyEligibleWithoutAudioTapsOrLightingDemand() {
         VlcPlayer player = new VlcPlayer(null, 0);
         assertFalse(player.recentMedia(System.nanoTime()));

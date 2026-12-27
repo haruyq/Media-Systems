@@ -406,15 +406,13 @@ public final class DriveClient {
             if (Platform.isLinux()) {
                 String device = linuxDevice(root, Files.readAllLines(Path.of("/proc/mounts")));
                 if (device != null) {
-                    // eject (util-linux) unmounts the disc first; the kernel's own eject refuses a mounted one.
-                    run("eject", device);
+                    LibAv.eject(device);
                 }
                 return;
             }
             if (Platform.isMac()) {
-                if (Path.of("/Volumes").equals(root.toAbsolutePath().getParent())
-                        && run("diskutil", "info", root.toString()).contains("Optical")) {
-                    run("diskutil", "eject", root.toString());
+                if (Path.of("/Volumes").equals(root.toAbsolutePath().getParent())) {
+                    LibAv.eject(root.toAbsolutePath().toString());
                 }
                 return;
             }
@@ -429,19 +427,7 @@ public final class DriveClient {
             }
         } catch (IOException | RuntimeException | LinkageError unknown) {
             // No drive it can tell.
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
         }
-    }
-
-    /** What {@code command} prints, once it is done (at most 30 s). */
-    private static String run(String... command) throws IOException, InterruptedException {
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        byte[] said = process.getInputStream().readNBytes(64 * 1024);
-        if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
-            process.destroyForcibly();
-        }
-        return new String(said, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /**

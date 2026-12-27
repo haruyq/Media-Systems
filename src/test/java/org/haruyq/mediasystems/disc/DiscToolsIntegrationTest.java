@@ -10,9 +10,25 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
-@EnabledIfEnvironmentVariable(named = "CMS_FFMPEG_TEST", matches = "1")
 class DiscToolsIntegrationTest {
     @Test
+    @EnabledIfEnvironmentVariable(named = "CMS_NATIVE_TEST", matches = "1")
+    void bundledReaderEncodesCdSectorsWithoutPrograms(@TempDir Path directory) throws Exception {
+        java.nio.file.Files.write(directory.resolve("album.bin"), new byte[CdAudio.SECTOR_BYTES * 75 * 6]);
+        try (var disc = DiscReaders.open(directory, "ffmpeg", "ffprobe", directory, -1, () -> fail("Unexpected download"))) {
+            assertTrue(disc.bundled());
+            assertEquals(2, disc.segments());
+            for (int segment = 0; segment < disc.segments(); segment++) {
+                byte[] bytes = disc.encode(segment, disc.quality(2000000), disc.encoder());
+                assertTrue(bytes.length > 40000);
+                assertEquals(0, bytes.length % 188);
+                for (int i = 0; i < bytes.length; i += 188) assertEquals(0x47, bytes[i]);
+            }
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "CMS_FFMPEG_TEST", matches = "1")
     void runsTheInstalledDiscTools(@TempDir Path directory) throws Exception {
         var tools = DiscTools.ensure(directory, "ffmpeg", "ffprobe", () -> fail("Unexpected download"));
         String demuxers = new String(DiscSource.run(List.of(tools.ffmpeg(), "-v", "error", "-demuxers"), 128 * 1024, 15), StandardCharsets.UTF_8);

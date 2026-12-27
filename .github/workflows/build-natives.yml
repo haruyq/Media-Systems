@@ -1,103 +1,78 @@
-name: Build Native Binaries
+name: Build media libraries
 
 on:
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  libraries:
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: linux-x86_64
             runner: ubuntu-22.04
-            os: linux
-            pack_sources: true
           - platform: linux-aarch64
             runner: ubuntu-22.04-arm
-            os: linux
-            pack_sources: false
           - platform: macos-x86_64
             runner: macos-15-intel
-            os: macos
-            pack_sources: false
           - platform: macos-aarch64
             runner: macos-15
-            os: macos
-            pack_sources: false
+          - platform: windows-x86_64
+            runner: windows-2025
+            msystem: UCRT64
+            compiler: gcc
+          - platform: windows-aarch64
+            runner: windows-11-arm
+            msystem: CLANGARM64
+            compiler: clang
+
     runs-on: ${{ matrix.runner }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
-
-      - name: Install Linux build dependencies
-        if: matrix.os == 'linux'
+      - uses: actions/cache@v4
+        id: sdk
+        with:
+          key: media-${{ matrix.platform }}-${{ hashFiles('tools/media/libraries.sh') }}
+          path: |
+            build/media/sdk
+            build/media/sources
+            build/media/runtime/ffmpeg
+            build/media/runtime/licenses
+      - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf zip curl tar xz-utils patch libpulse-dev libx11-dev
-
-      - name: Install macOS build dependencies
-        if: matrix.os == 'macos'
+          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libx11-dev vlc-plugin-base libvlc5
+      - if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
         run: |
           python3 -m venv "$RUNNER_TEMP/pytools"
-          "$RUNNER_TEMP/pytools/bin/pip" install --quiet meson ninja
+          "$RUNNER_TEMP/pytools/bin/pip" install meson ninja
           echo "$RUNNER_TEMP/pytools/bin" >> "$GITHUB_PATH"
-          for tool in nasm pkg-config; do
-            if ! command -v "$tool" >/dev/null 2>&1; then
-              pkg="$tool"
-              if [[ "$tool" == "pkg-config" ]]; then pkg="pkgconf"; fi
-              brew install --quiet "$pkg"
-            fi
-          done
-
-      - name: Build FFmpeg 9.0.2 (cms-dvd1)
-        run: |
-          mkdir -p "$RUNNER_TEMP/out"
-          args=("$RUNNER_TEMP/ffmpeg-build")
-          if [[ "${{ matrix.pack_sources }}" == "true" ]]; then
-            args+=(--sources-tar "$RUNNER_TEMP/out/ffmpeg-9.0.2-cms-dvd1-unix-sources.tar.gz")
-          fi
-          bash tools/disc-ffmpeg/build-unix.sh "${args[@]}"
-          cp "$RUNNER_TEMP/ffmpeg-build/ffmpeg-9.0.2-cms-dvd1-${{ matrix.platform }}.zip" "$RUNNER_TEMP/out/"
-
-      - name: Build cms-screen-audio (Linux)
-        if: matrix.os == 'linux'
-        run: |
-          bash tools/screen-audio/build-linux.sh "$RUNNER_TEMP/out"
-          if "$RUNNER_TEMP/out/cms-screen-audio-${{ matrix.platform }}" 2>&1 | grep -q "Usage: cms-screen-audio"; then
-            echo "CLI usage smoke test passed"
-          else
-            echo "CLI usage smoke test failed" >&2
-            exit 1
-          fi
-
-      - name: Build cms-screen-audio (macOS)
-        if: matrix.os == 'macos'
-        run: |
-          bash tools/screen-audio/build-macos.sh "$RUNNER_TEMP/out"
-          "$RUNNER_TEMP/out/cms-screen-audio-${{ matrix.platform }}" list || true
-          if "$RUNNER_TEMP/out/cms-screen-audio-${{ matrix.platform }}" 2>&1 | grep -q "Usage: cms-screen-audio"; then
-            echo "CLI usage smoke test passed"
-          else
-            echo "CLI usage smoke test failed" >&2
-            exit 1
-          fi
-
-      - name: Write SHA-256 checksums
-        run: |
-          cd "$RUNNER_TEMP/out"
-          if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum * > "SHA256SUMS-${{ matrix.platform }}.txt"
-          else
-            shasum -a 256 * > "SHA256SUMS-${{ matrix.platform }}.txt"
-          fi
-          cat "SHA256SUMS-${{ matrix.platform }}.txt"
-
-      - uses: actions/upload-artifact@v4
+          command -v nasm || brew install nasm
+          command -v pkg-config || brew install pkgconf
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
         with:
-          name: natives-${{ matrix.platform }}
-          path: ${{ runner.temp }}/out/*
-          retention-days: 7
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: make diffutils curl tar gzip unzip
+          pacboy: ${{ matrix.compiler }}:p pkgconf:p nasm:p libdvdnav:p libdvdread:p libx264:p libvpl:p ffnvcodec-headers:p amf-headers:p
+      - name: Build libav
+        if: steps.sdk.outputs.cache-hit != 'true'
+        shell: ${{ runner.os == 'Windows' && 'msys2 {0}' || 'bash' }}
+        run: bash tools/media/libraries.sh "$PLATFORM"
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-${{ matrix.platform }}
+          path: |
+            build/media/sdk
+            build/media/runtime
+          retention-days: 3

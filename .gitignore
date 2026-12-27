@@ -16,4 +16,5 @@ logs/
 /tools/*
 !/tools/disc-ffmpeg/
 !/tools/screen-audio/
+!/tools/media/
 /docs/

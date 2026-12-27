@@ -74,6 +74,19 @@ jobs:
             actual=$(gh release view "$TAG" --json assets -q ".assets[] | select(.name == \"${file##*/}\") | .digest")
             [[ "$actual" == "sha256:$(sha256sum "$file" | cut -d' ' -f1)" ]]
           done
+          client_notes() {
+            echo "Replace the previous $VER JAR on clients and servers. FFmpeg and the screen and DJ audio capture libraries are bundled. VLC is no longer required."
+            echo
+            echo 'Some video sites require yt-dlp and Deno. Use `/ms tools` to reopen setup. For manual installation, place the extracted programs in `media_systems/deps` under the game directory. On Linux and macOS, grant execute permission. Dedicated servers do not need these tools.'
+            echo
+            echo 'Media links contact external sites. Sharing sends the selected content directly to viewers over WebRTC and exposes your IP address to peers.'
+            echo
+            echo "以前の $VER の JAR をクライアントとサーバーの両方で入れ替えてください。FFmpeg と画面共有・DJ 用の音声キャプチャライブラリを同梱したため、VLC は不要です。"
+            echo
+            echo '一部の動画サイトには yt-dlp と Deno が必要です。`/ms tools` でセットアップ画面を開けます。手動導入する場合はゲームディレクトリの `media_systems/deps` に展開した実行ファイルを置き、Linux と macOS では実行権限を付けてください。専用サーバーには不要です。'
+            echo
+            echo 'メディアの再生時は外部サイトに接続します。共有を始めると、選んだ内容が WebRTC で視聴者に直接送られ、相手に IP アドレスが伝わります。'
+          }
           {
             echo "Built from [$GITHUB_REF_NAME]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA)."
             echo
@@ -81,7 +94,7 @@ jobs:
             echo
             echo 'この GitHub 版は、ゲーム内で同意すると公式の yt-dlp と Deno を media_systems/deps に導入できます。yt-dlp の自動更新は初期状態でオフで、Media Systems が導入したものだけを -U で更新します。Deno の自動更新は行いません。'
             echo
-            cat INSTALLATION.md
+            client_notes
             echo
             echo '<!-- release history -->'
             if grep -qx '<!-- release history -->' previous-notes.md; then
@@ -98,7 +111,7 @@ jobs:
             echo
             echo '外部プログラムの導入と更新は手動です。ゲーム内のセットアップ画面から公式配布ページと配置先フォルダを開けます。'
             echo
-            cat INSTALLATION.md
+            client_notes
           } > curseforge-notes.md
         env:
           GH_TOKEN: ${{ github.token }}

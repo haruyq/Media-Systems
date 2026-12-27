@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -48,6 +49,12 @@ public final class MsEvents {
         void onRegisterCommands(Consumer<CommandDispatcher<CommandSourceStack>> listener);
 
         void onServerTickPost(Consumer<MinecraftServer> listener);
+
+        void onChunkLoaded(BiConsumer<Level, ChunkPos> listener);
+
+        void onChunkUnloaded(BiConsumer<Level, ChunkPos> listener);
+
+        void onLevelUnloaded(Consumer<Level> listener);
 
         void onLevelTickPre(Consumer<Level> listener);
 
@@ -104,6 +111,18 @@ public final class MsEvents {
 
     public static void onServerTickPost(Consumer<MinecraftServer> listener) {
         backend().onServerTickPost(listener);
+    }
+
+    public static void onChunkLoaded(BiConsumer<Level, ChunkPos> listener) {
+        backend().onChunkLoaded(listener);
+    }
+
+    public static void onChunkUnloaded(BiConsumer<Level, ChunkPos> listener) {
+        backend().onChunkUnloaded(listener);
+    }
+
+    public static void onLevelUnloaded(Consumer<Level> listener) {
+        backend().onLevelUnloaded(listener);
     }
 
     public static void onLevelTickPre(Consumer<Level> listener) {

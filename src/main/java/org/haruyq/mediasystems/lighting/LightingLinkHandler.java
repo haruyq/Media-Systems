@@ -5,6 +5,7 @@ import org.haruyq.mediasystems.platform.MsNetwork;
 import java.util.List;
 
 import org.haruyq.mediasystems.Reach;
+import org.haruyq.mediasystems.lighting.floodlight.client.FloodlightAiming;
 import org.haruyq.mediasystems.SableCompat;
 import org.haruyq.mediasystems.blocks.display.DisplayBlock;
 import org.haruyq.mediasystems.blocks.display.DisplayWrench;
@@ -45,6 +46,9 @@ final class LightingLinkHandler {
     }
 
     private static boolean onRightClick() {
+        if (FloodlightAiming.active()) {
+            return false;
+        }
         if (DisplayWrenchHandler.openPanel() || VideoClient.openVolumePanel()) {
             return true;
         }

@@ -25,6 +25,12 @@ config="${mod_id}.playback.mixins.json"
 [[mixins]]
 config="${mod_id}.launcher.mixins.json"
 
+[[mixins]]
+config="${mod_id}.floodlight.mixins.json"
+
+[[mixins]]
+config="${mod_id}.neoforge.mixins.json"
+
 [[dependencies.${mod_id}]]
 modId="neoforge"
 type="required"
@@ -43,5 +49,13 @@ side="BOTH"
 modId="ponder"
 type="required"
 versionRange="[${ponder_version},)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="create_large_lights"
+type="incompatible"
+reason="Large Lights is included in Media Systems. Remove the separate add-on."
+versionRange="[0,)"
 ordering="NONE"
 side="BOTH"

@@ -1,0 +1,9 @@
+{
+  "values": [
+    "minecraft:gold_ingot",
+    {
+      "id": "create:brass_sheet",
+      "required": false
+    }
+  ]
+}

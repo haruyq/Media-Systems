@@ -18,6 +18,7 @@ mixin {
     config "${mod_id}.mixins.json"
     config "${mod_id}.audio.mixins.json"
     config "${mod_id}.lighting.mixins.json"
+    config "${mod_id}.floodlight.mixins.json"
     config "${mod_id}.playback.mixins.json"
     config "${mod_id}.launcher.mixins.json"
     config "${mod_id}.legacy120.mixins.json"
@@ -99,6 +100,23 @@ dependencies {
     }
 }
 
+// Run Mixin's processor separately so javac ignores duplicate parameter names in Forge's debug tables
+// when it generates constructors for anonymous subclasses.
+def generateMixinRefmap = tasks.register('generateMixinRefmap', JavaCompile) {
+    source sourceSets.main.java
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('tmp/mixinProcessor')
+    options.annotationProcessorPath = configurations.annotationProcessor
+    options.compilerArgs.add '-proc:only'
+}
+
+tasks.named('compileJava', JavaCompile).configure {
+    generateMixinRefmap.get().options.compilerArgumentProviders.addAll(options.compilerArgumentProviders)
+    options.compilerArgumentProviders.clear()
+    options.compilerArgs.add '-proc:none'
+    dependsOn generateMixinRefmap
+}
+
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
     var replaceProperties = [
         minecraft_version: minecraft_version,
@@ -129,6 +147,7 @@ tasks.named('jar', Jar).configure {
                 "${mod_id}.mixins.json",
                 "${mod_id}.audio.mixins.json",
                 "${mod_id}.lighting.mixins.json",
+                "${mod_id}.floodlight.mixins.json",
                 "${mod_id}.playback.mixins.json",
                 "${mod_id}.launcher.mixins.json",
                 "${mod_id}.legacy120.mixins.json",

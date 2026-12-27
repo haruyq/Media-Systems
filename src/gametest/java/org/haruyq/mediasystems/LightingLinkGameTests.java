@@ -12,18 +12,27 @@ import org.haruyq.mediasystems.lighting.ConsoleLayout;
 import org.haruyq.mediasystems.lighting.LightingConsoleBlock;
 import org.haruyq.mediasystems.lighting.LightingLinkItem;
 import org.haruyq.mediasystems.lighting.StageLightBlock;
+import org.haruyq.mediasystems.lighting.floodlight.ConsoleSettings;
+import org.haruyq.mediasystems.lighting.floodlight.FloodlightBlock;
+import org.haruyq.mediasystems.lighting.floodlight.Floodlights;
+import org.haruyq.mediasystems.lighting.floodlight.LightField;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -131,6 +140,66 @@ public class LightingLinkGameTests {
         helper.assertTrue(performer.equals(root.settings.groups[2].target), "the group follows whom it is told to");
         helper.assertTrue(root.settings.groups[3].strobe == 10, "a setting out of bounds is brought within them");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void largeLightsIdsAndMixedConsoleSurviveReload(GameTestHelper helper) {
+        for (String path : List.of("floodlight", "stadium_light", "street_light", "light_pole", "light_meter")) {
+            ResourceLocation old = ResourceLocation.fromNamespaceAndPath(Floodlights.FAMILY, path);
+            ResourceLocation id = MediaSystems.id(path);
+            helper.assertTrue(BuiltInRegistries.ITEM.get(old) == BuiltInRegistries.ITEM.get(id), "legacy item " + path);
+            if (!path.equals("light_meter")) {
+                helper.assertTrue(BuiltInRegistries.BLOCK.get(old) == BuiltInRegistries.BLOCK.get(id), "legacy block " + path);
+            }
+            if (path.equals("floodlight") || path.equals("street_light")) {
+                helper.assertTrue(BuiltInRegistries.BLOCK_ENTITY_TYPE.get(old) == BuiltInRegistries.BLOCK_ENTITY_TYPE.get(id),
+                        "legacy block entity " + path);
+            }
+        }
+        ServerLevel level = helper.getLevel();
+        BlockPos origin = helper.absolutePos(new BlockPos(1, 2, 2));
+        console(level, origin);
+        BlockPos stage = origin.east(4);
+        BlockPos fixture = stage.north();
+        level.setBlockAndUpdate(stage, LightingFeature.STAGE_LIGHT.get().defaultBlockState());
+        level.setBlockAndUpdate(fixture, Floodlights.STADIUM_LIGHT.get().defaultBlockState());
+        var root = (LightingConsoleBlock.Entity) level.getBlockEntity(origin);
+        var light = (FloodlightBlock.Entity) level.getBlockEntity(fixture);
+        helper.assertTrue(root.bind((StageLightBlock.Entity) level.getBlockEntity(stage), 0), "stage light linked");
+        helper.assertTrue(!root.bind(light, 0) && root.bind(light, 1), "separate groups use separate pages");
+        ConsoleSettings.setSpread(root, 1, 28);
+        ConsoleSettings.setMaxLevel(root, 1, 9);
+        root.settings.groups[1].brightness = 0.5f;
+        ConsoleSettings.saveScene(root, 2);
+        CompoundTag saved = root.saveWithFullMetadata(level.registryAccess());
+        saved.getList("FixtureFamilies", Tag.TAG_STRING).set(0, StringTag.valueOf(MediaSystems.LEGACY_CREATE_ID));
+        light = (FloodlightBlock.Entity) reload(level, fixture, light.saveWithFullMetadata(level.registryAccess()));
+        root = (LightingConsoleBlock.Entity) reload(level, origin, saved);
+        helper.assertTrue(StageLightBlock.Entity.DEFAULT_FAMILY.equals(root.family(0)), "legacy stage light normalized");
+        helper.assertTrue(Floodlights.FAMILY.equals(root.family(1)) && light.controller() == root, "floodlight still linked");
+        helper.assertTrue(ConsoleSettings.spread(root, 1) == 28 && ConsoleSettings.maxLevel(root, 1) == 9
+                && ConsoleSettings.scene(root, 2)[1] == 0.5f, "console keeps optics and scenes");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void floodlightIlluminatesAirAndClearsOnRemoval(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos lamp = helper.absolutePos(new BlockPos(2, 4, 2));
+        BlockPos sample = lamp.below(3);
+        int before = level.getBrightness(LightLayer.BLOCK, sample);
+        level.setBlockAndUpdate(lamp, Floodlights.FLOODLIGHT.get().defaultBlockState());
+        ((FloodlightBlock.Entity) level.getBlockEntity(lamp)).aim(0, 90);
+        level.setBlockAndUpdate(lamp.above(), Blocks.REDSTONE_BLOCK.defaultBlockState());
+        helper.runAfterDelay(15, () -> {
+            int field = LightField.sample(level, sample);
+            helper.assertTrue(level.isEmptyBlock(sample) && field > before, "beam lights air without placing light blocks");
+            helper.assertTrue(level.getBrightness(LightLayer.BLOCK, sample) == field, "block light includes the beam");
+            level.removeBlock(lamp, false);
+            helper.assertTrue(LightField.sample(level, sample) == 0 && level.getBrightness(LightLayer.BLOCK, sample) == before,
+                    "removing the fixture clears the beam");
+            helper.succeed();
+        });
     }
 
     static List<BlockPos> console(ServerLevel level, BlockPos origin) {

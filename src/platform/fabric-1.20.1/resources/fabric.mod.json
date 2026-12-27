@@ -22,6 +22,7 @@
     "${mod_id}.mixins.json",
     "${mod_id}.audio.mixins.json",
     "${mod_id}.lighting.mixins.json",
+    "${mod_id}.floodlight.mixins.json",
     "${mod_id}.playback.mixins.json",
     "${mod_id}.launcher.mixins.json",
     "${mod_id}.legacy120.mixins.json",

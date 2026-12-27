@@ -6,6 +6,8 @@
     "media_systems:disc_reader",
     "media_systems:px_s1100",
     "media_systems:stage_light",
+    "media_systems:floodlight",
+    "media_systems:stadium_light",
     "media_systems:laser_projector",
     "media_systems:strip_light",
     "media_systems:lighting_console",

@@ -15,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import org.haruyq.mediasystems.MediaSystems;
 import org.haruyq.mediasystems.stream.BlockIdentity;
 import org.haruyq.mediasystems.SableCompat;
 import org.haruyq.mediasystems.advancement.CmsAdvancements;
@@ -694,9 +695,10 @@ public class LightingConsoleBlock extends HorizontalDirectionalBlock implements 
             for (int i = 0; i < positions.length; i++) {
                 BlockPos pos = BlockPos.of(positions[i]);
                 if (fixtures.size() < MAX_LIGHTS && !links(pos)) {
+                    String family = i < families.size() ? families.getString(i) : StageLightBlock.Entity.DEFAULT_FAMILY;
                     fixtures.add(new Fixture(new Link(pos, ids.get(pos)),
                             i < groups.length ? Mth.clamp(groups[i], 0, LightingSettings.GROUPS - 1) : 0,
-                            i < families.size() ? families.getString(i) : StageLightBlock.Entity.DEFAULT_FAMILY));
+                            MediaSystems.LEGACY_CREATE_ID.equals(family) ? StageLightBlock.Entity.DEFAULT_FAMILY : family));
                 }
             }
             for (String owner : List.copyOf(extras.getAllKeys())) {

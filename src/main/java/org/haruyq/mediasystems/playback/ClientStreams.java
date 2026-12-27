@@ -2,8 +2,6 @@ package org.haruyq.mediasystems.playback;
 
 import org.haruyq.mediasystems.platform.MsNetwork;
 
-import org.haruyq.mediasystems.platform.MsThreads;
-
 import java.net.URI;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -14,7 +12,6 @@ import java.util.Set;
 import java.util.concurrent.Semaphore;
 
 import org.haruyq.mediasystems.SableCompat;
-import org.haruyq.mediasystems.client.ClientFiles;
 import org.haruyq.mediasystems.api.audio.client.SpatialAudio;
 import org.haruyq.mediasystems.api.media.Speakers;
 import org.haruyq.mediasystems.audio.AcousticProbe;
@@ -43,7 +40,6 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -55,7 +51,6 @@ import net.minecraft.client.resources.sounds.SoundInstance;
  * broadcast or radio stream, one music emitter's; different slots play at the same time.
  */
 public final class ClientStreams {
-    private static boolean toolsNoticeShown;
     private static final Set<Slot> PLAYING = new LinkedHashSet<>();
     /** Bounds concurrent local yt-dlp/TVer title lookups when a playlist tooltip misses the server SQLite cache. */
     private static final Semaphore TITLE_LOOKUPS = new Semaphore(2);
@@ -603,13 +598,6 @@ public final class ClientStreams {
             }
         });
         MsClientEvents.onClientSetup(() -> {
-            MsThreads.startDaemon("CMS media tools", () -> {
-                try {
-                    java.nio.file.Files.createDirectories(ClientFiles.DIR.resolve("deps"));
-                } catch (java.io.IOException failed) {
-                    LogUtils.getLogger().warn("Could not create media_systems/deps", failed);
-                }
-            });
             if (SpatialAudioClient.isActive()) {
                 LogUtils.getLogger().info("CMS built-in spatial acoustics engine enabled (unlimited speakers, 16ch FDN hall reverb)");
             } else if (SoundPhysicsCompat.available()) {
@@ -619,10 +607,6 @@ public final class ClientStreams {
         MsClientEvents.onClientLoggingOut(Streams::clearClientTitles);
         MsClientEvents.onPlaySound(ClientStreams::muteVanillaJukeboxSound);
         MsClientEvents.onClientTickPre(() -> {
-            if (!toolsNoticeShown && Minecraft.getInstance().player != null) {
-                toolsNoticeShown = true;
-                Minecraft.getInstance().player.displayClientMessage(Component.translatable("media_systems.tools.notice"), false);
-            }
             GROUPS.forEach((side, group) -> {
                 group.update();
                 if (group.slot.spatialSession == null) {

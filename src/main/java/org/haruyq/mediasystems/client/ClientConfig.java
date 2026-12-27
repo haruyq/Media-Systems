@@ -44,6 +44,15 @@ public final class ClientConfig {
     public static final MsConfig.Value<String> DENO_PATH = BUILDER
             .comment("Optional absolute path to Deno for yt-dlp. Empty checks media_systems/deps first, then PATH.")
             .define("denoPath", "");
+    static final MsConfig.BooleanValue VIDEO_TOOLS_PROMPT = BUILDER
+            .comment("Offer to set up missing video tools at startup. Use /ms tools to open the setup again.")
+            .define("videoToolsPrompt", true);
+    static final MsConfig.BooleanValue AUTO_UPDATE_YT_DLP = BUILDER
+            .comment("GitHub edition only: allow daily updates of the copy of yt-dlp installed by Media Systems.")
+            .define("autoUpdateYtDlp", false);
+    static final MsConfig.Value<String> SKIPPED_YT_DLP_VERSION = BUILDER
+            .comment("The yt-dlp version whose update notification was dismissed.")
+            .define("skippedYtDlpVersion", "");
     public static final MsConfig.Value<String> MIDI_DEVICE = BUILDER
             .comment("The MIDI input every instrument is played from, as its screen's MIDI button last picked it: the input's id, or 'off'. Empty, or an input not plugged in, takes the first input, and every input on a keyboard block. A part of a device's name, as this once held, takes the inputs whose names hold it.")
             .define("midiDevice", "");

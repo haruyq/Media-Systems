@@ -7,6 +7,11 @@ import sys
 import zipfile
 
 
+distribution = sys.argv[2] if len(sys.argv) > 2 else "curseforge"
+if distribution not in ("github", "curseforge"):
+    raise SystemExit("Distribution must be github or curseforge")
+
+
 def shared_library(file, name, system, arch):
     head = file.read(4096)
     arm = arch == "aarch64"
@@ -72,6 +77,14 @@ def check(archive, label):
             location = f"{label}!{entry.filename}"
             with jar.open(entry) as file:
                 magic = file.read(4)
+            if distribution == "curseforge" and name.startswith("org/haruyq/mediasystems/") and name.endswith(".class"):
+                code = jar.read(entry)
+                if (b".cms-managed-yt-dlp" in code or b"\x01\x00\x02-U" in code
+                        or name.startswith("org/haruyq/mediasystems/client/tooldistribution$")):
+                    raise SystemExit(f"Unexpected tool installer or updater in {location}")
+                if name == "org/haruyq/mediasystems/client/tooldistribution.class" and any(
+                        forbidden in code for forbidden in (b"java/lang/ProcessBuilder", b"java/net/")):
+                    raise SystemExit(f"Unexpected tool download or process execution in {location}")
             if "/vlc/" in name or "libvlc" in name:
                 raise SystemExit(f"Unexpected VLC library in {location}")
             if (name.endswith((".exe", ".bat", ".cmd", ".com", ".msi", ".ps1", ".vbs", ".sh"))
@@ -86,9 +99,17 @@ def check(archive, label):
 
 
 for target in ("1.21.1-neoforge", "1.21.1-fabric", "1.20.1-forge", "1.20.1-fabric"):
-    path = Path("versions") / target / "build/libs" / f"media_systems-{sys.argv[1]}+mc{target}.jar"
+    path = Path("build/distributions") / distribution / f"media_systems-{sys.argv[1]}+mc{target}.jar"
     names = check(path, path.name)
     with zipfile.ZipFile(path) as jar:
+        if jar.read("media_systems/distribution.txt").decode().strip() != distribution:
+            raise SystemExit(f"Wrong distribution in {path}")
+        marker = f"Media-Systems-Distribution: {distribution}"
+        if marker not in jar.read("META-INF/MANIFEST.MF").decode():
+            raise SystemExit(f"Wrong manifest distribution in {path}")
+        backend = jar.read("org/haruyq/mediasystems/client/ToolDistribution.class")
+        if distribution == "github" and b".cms-managed-yt-dlp" not in backend:
+            raise SystemExit(f"Missing GitHub tool setup in {path}")
         verify_media(jar)
     for os, arches, prefix, ext in (("windows", ("x86_64", "aarch64"), "", "dll"),
                                    ("linux", ("x86_64", "aarch64", "aarch32"), "lib", "so"),

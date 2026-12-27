@@ -9,6 +9,25 @@ def mcVer = property('minecraft_version').toString()
 def loader = property('loader').toString()
 def javaVer = Integer.parseInt(property('java_version').toString())
 def isLegacy120 = mcVer == '1.20.1'
+def mediaDistribution = providers.gradleProperty('mediaDistribution').getOrElse('curseforge')
+if (!(mediaDistribution in ['github', 'curseforge'])) {
+    throw new GradleException('mediaDistribution must be github or curseforge')
+}
+
+sourceSets.main.java.srcDir rootProject.file("src/$mediaDistribution/java")
+sourceSets.test.java.srcDir rootProject.file("src/$mediaDistribution/test/java")
+
+def distributionResources = tasks.register('distributionResources') {
+    inputs.property 'distribution', mediaDistribution
+    def destination = layout.buildDirectory.dir('generated/distribution')
+    outputs.dir destination
+    doLast {
+        def marker = destination.get().file('media_systems/distribution.txt').asFile
+        marker.parentFile.mkdirs()
+        marker.setText(mediaDistribution + '\n', 'UTF-8')
+    }
+}
+sourceSets.main.resources.srcDir(files(layout.buildDirectory.dir('generated/distribution')).builtBy(distributionResources))
 
 version = "${mod_version}+mc${mcVer}-${loader}"
 group = mod_group_id
@@ -133,6 +152,7 @@ tasks.named('processResources', ProcessResources).configure {
     }
 }
 tasks.named('jar').configure {
+    manifest.attributes('Media-Systems-Distribution': mediaDistribution)
     doFirst {
         webrtcHashes.keySet().findAll { !it.endsWith('aarch32') }.each { platform ->
             ['audio', 'ffmpeg'].each { group ->
@@ -140,6 +160,21 @@ tasks.named('jar').configure {
                     throw new GradleException("Missing $platform $group. Run Build media libraries, then build with -PmediaRun=<run ID>.")
                 }
             }
+        }
+    }
+}
+
+def distributionArchive = layout.buildDirectory.file("libs/${mod_id}-${mod_version}+mc${mcVer}-${loader}.jar")
+def stagedArchive = rootProject.layout.buildDirectory.file("distributions/$mediaDistribution/${mod_id}-${mod_version}+mc${mcVer}-${loader}.jar")
+tasks.register('stageDistribution') {
+    description = 'Build and stage this target for -PmediaDistribution=github|curseforge.'
+    dependsOn tasks.named('build')
+    inputs.file distributionArchive
+    outputs.file stagedArchive
+    doLast {
+        copy {
+            from distributionArchive
+            into stagedArchive.get().asFile.parentFile
         }
     }
 }

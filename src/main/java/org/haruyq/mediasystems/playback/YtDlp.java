@@ -209,6 +209,17 @@ public final class YtDlp {
     /** {@link #run}, giving {@code lines} each line yt-dlp writes, from either of its threads, as it writes it. */
     static String run(URI page, long timeoutSeconds, Consumer<String> lines, String... options)
             throws IOException, InterruptedException {
+        var lock = ExternalTools.playbackLock();
+        lock.lockInterruptibly();
+        try {
+            return execute(page, timeoutSeconds, lines, options);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private static String execute(URI page, long timeoutSeconds, Consumer<String> lines, String... options)
+            throws IOException, InterruptedException {
         var ytDlp = ExternalTools.require("yt-dlp", ClientConfig.YT_DLP_PATH.get(), "github.com/yt-dlp/yt-dlp/releases");
         List<String> command = new ArrayList<>(List.of(ytDlp.toString(), "--ignore-config", "--no-plugin-dirs",
                 "--no-remote-components", "--no-warnings", "--no-playlist", "--encoding", "utf-8"));
@@ -226,9 +237,15 @@ public final class YtDlp {
         Process process = builder.start();
         CompletableFuture<String> out = CompletableFuture.supplyAsync(() -> readLines(process.getInputStream(), lines));
         CompletableFuture<String> err = CompletableFuture.supplyAsync(() -> readLines(process.getErrorStream(), lines));
-        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-            process.destroyForcibly();
-            throw new IOException("yt-dlp took too long");
+        try {
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                throw new IOException("yt-dlp took too long");
+            }
+        } finally {
+            if (process.isAlive()) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+                process.destroyForcibly();
+            }
         }
         if (process.exitValue() != 0) {
             throw new IOException(reason(err.join()));

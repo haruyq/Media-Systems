@@ -21,6 +21,7 @@ import org.haruyq.mediasystems.client.PointLights;
 import org.haruyq.mediasystems.client.BlockMeshCache;
 import org.haruyq.mediasystems.client.ScreenLight;
 import org.haruyq.mediasystems.client.TabSections;
+import org.haruyq.mediasystems.client.ToolSetup;
 import org.haruyq.mediasystems.client.WorldEvents;
 import org.haruyq.mediasystems.platform.MsClientEvents;
 import org.haruyq.mediasystems.platform.MsPlatform;
@@ -93,6 +94,7 @@ public final class MediaSystemsClient {
         WorldMigration.migrateClientDirectories(MsPlatform.gameDir(), MsPlatform.configDir());
         FEATURES.forEach(ClientFeature::register);
         ClientConfig.register();
+        ToolSetup.register();
         ScreenLight.register();
         TabSections.register();
         WorldEvents.register();

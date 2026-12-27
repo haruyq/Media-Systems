@@ -44,11 +44,14 @@ jobs:
           echo "VER=${tag#v}" >> "$GITHUB_ENV"
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: ./gradlew :1.21.1-neoforge:build :1.21.1-fabric:build -Pmod_version="$VER"
-      - run: ./gradlew :1.20.1-forge:build :1.20.1-fabric:build -Pmod_version="$VER"
-      - run: python3 .github/scripts/verify-release.py "$VER"
+      - run: ./gradlew :1.21.1-neoforge:stageDistribution :1.21.1-fabric:stageDistribution -Pmod_version="$VER" -PmediaDistribution=curseforge
+      - run: ./gradlew :1.20.1-forge:stageDistribution :1.20.1-fabric:stageDistribution -Pmod_version="$VER" -PmediaDistribution=curseforge
+      - run: python3 .github/scripts/verify-release.py "$VER" curseforge
       - run: ./gradlew :1.21.1-neoforge:runGameTestServer -Pmod_version="$VER"
       - run: ./gradlew :1.21.1-neoforge:runGameTestServer -PsableTests -Pmod_version="$VER"
+      - run: ./gradlew :1.21.1-neoforge:stageDistribution :1.21.1-fabric:stageDistribution -Pmod_version="$VER" -PmediaDistribution=github
+      - run: ./gradlew :1.20.1-forge:stageDistribution :1.20.1-fabric:stageDistribution -Pmod_version="$VER" -PmediaDistribution=github
+      - run: python3 .github/scripts/verify-release.py "$VER" github
       - uses: actions/download-artifact@v4
         with:
           pattern: sources-*
@@ -59,7 +62,7 @@ jobs:
           tar -cf "media_systems-$VER-native-sources.tar" build/native-sources tools/media tools/screen-audio/*.{cpp,h,mm,sh} .github/workflows/build-natives.yml
           files=("media_systems-$VER-native-sources.tar")
           for target in 1.21.1-neoforge 1.21.1-fabric 1.20.1-forge 1.20.1-fabric; do
-            files+=("versions/$target/build/libs/media_systems-${VER}+mc$target.jar")
+            files+=("build/distributions/github/media_systems-${VER}+mc$target.jar")
           done
           if [[ "$TAG" == "$GITHUB_REF_NAME" ]]; then
             gh release create "$TAG" "${files[@]}" --verify-tag --generate-notes
@@ -74,6 +77,10 @@ jobs:
           {
             echo "Built from [$GITHUB_REF_NAME]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA)."
             echo
+            echo 'This GitHub build can install official yt-dlp and Deno into media_systems/deps after you agree in-game. Automatic yt-dlp updates are optional and off initially; they use -U only for the copy installed by Media Systems. Deno is not automatically updated.'
+            echo
+            echo 'この GitHub 版は、ゲーム内で同意すると公式の yt-dlp と Deno を media_systems/deps に導入できます。yt-dlp の自動更新は初期状態でオフで、Media Systems が導入したものだけを -U で更新します。Deno の自動更新は行いません。'
+            echo
             cat INSTALLATION.md
             echo
             echo '<!-- release history -->'
@@ -84,6 +91,15 @@ jobs:
             fi
           } > release-notes.md
           gh release edit "$TAG" --notes-file release-notes.md
+          {
+            echo "Media Systems $VER"
+            echo
+            echo 'External programs must be downloaded and updated manually. Use the in-game setup screen to open the official releases and the installation folder.'
+            echo
+            echo '外部プログラムの導入と更新は手動です。ゲーム内のセットアップ画面から公式配布ページと配置先フォルダを開けます。'
+            echo
+            cat INSTALLATION.md
+          } > curseforge-notes.md
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.target.outputs.tag }}
@@ -107,7 +123,7 @@ jobs:
         with:
           curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: versions/1.21.1-neoforge/build/libs/media_systems-${{ steps.target.outputs.version }}+mc1.21.1-neoforge.jar
+          files: build/distributions/curseforge/media_systems-${{ steps.target.outputs.version }}+mc1.21.1-neoforge.jar
           name: Media Systems ${{ steps.target.outputs.version }} (1.21.1 NeoForge)
           version: ${{ steps.target.outputs.version }}+mc1.21.1-neoforge
           loaders: neoforge
@@ -117,14 +133,14 @@ jobs:
           # Ponder and Flywheel are bundled via jarJar; ignore the embedded ponder dependency on CurseForge.
           dependencies: |
             ponder(required)#(ignore:curseforge)
-          changelog-file: release-notes.md
+          changelog-file: curseforge-notes.md
       - name: Upload 1.21.1 Fabric to CurseForge
         if: steps.curseforge.outputs.enabled == 'true'
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: versions/1.21.1-fabric/build/libs/media_systems-${{ steps.target.outputs.version }}+mc1.21.1-fabric.jar
+          files: build/distributions/curseforge/media_systems-${{ steps.target.outputs.version }}+mc1.21.1-fabric.jar
           name: Media Systems ${{ steps.target.outputs.version }} (1.21.1 Fabric)
           version: ${{ steps.target.outputs.version }}+mc1.21.1-fabric
           loaders: fabric
@@ -133,14 +149,14 @@ jobs:
           environment: both
           dependencies: |
             fabric-api(required)
-          changelog-file: release-notes.md
+          changelog-file: curseforge-notes.md
       - name: Upload 1.20.1 Forge to CurseForge
         if: steps.curseforge.outputs.enabled == 'true'
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: versions/1.20.1-forge/build/libs/media_systems-${{ steps.target.outputs.version }}+mc1.20.1-forge.jar
+          files: build/distributions/curseforge/media_systems-${{ steps.target.outputs.version }}+mc1.20.1-forge.jar
           name: Media Systems ${{ steps.target.outputs.version }} (1.20.1 Forge)
           version: ${{ steps.target.outputs.version }}+mc1.20.1-forge
           loaders: forge
@@ -150,14 +166,14 @@ jobs:
           # Ponder, Flywheel and MixinExtras are bundled via jarJar; ignore the embedded ponder dependency on CurseForge.
           dependencies: |
             ponder(required)#(ignore:curseforge)
-          changelog-file: release-notes.md
+          changelog-file: curseforge-notes.md
       - name: Upload 1.20.1 Fabric to CurseForge
         if: steps.curseforge.outputs.enabled == 'true'
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: versions/1.20.1-fabric/build/libs/media_systems-${{ steps.target.outputs.version }}+mc1.20.1-fabric.jar
+          files: build/distributions/curseforge/media_systems-${{ steps.target.outputs.version }}+mc1.20.1-fabric.jar
           name: Media Systems ${{ steps.target.outputs.version }} (1.20.1 Fabric)
           version: ${{ steps.target.outputs.version }}+mc1.20.1-fabric
           loaders: fabric
@@ -166,4 +182,4 @@ jobs:
           environment: both
           dependencies: |
             fabric-api(required)
-          changelog-file: release-notes.md
+          changelog-file: curseforge-notes.md

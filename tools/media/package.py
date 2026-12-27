@@ -41,7 +41,7 @@ def download(name, expected):
 
 def kept(plugin):
     if plugin.parent.name in skip or plugin.name.startswith(("libaccess_output_", "libmux_", "liblua_",
-                                                            "libmacosx_", "libncurses_")):
+                                                            "libmacosx_", "libncurses_", "libdvdread_", "libdvdnav_", "libbluray_")):
         return False
     return not plugin.name.startswith("libstream_out_") or plugin.name.startswith(
         ("libstream_out_smem_", "libstream_out_transcode_"))
@@ -70,21 +70,20 @@ def windows():
         while pending:
             info = subprocess.check_output([objdump, "-p", pending.pop()], text=True, errors="replace")
             for dll in re.findall(r"DLL Name:\s*(\S+)", info):
+                if "dvdcss" in dll.lower():
+                    raise ValueError(f"Unexpected dependency: {dll}")
                 source = prefix / "bin" / dll
                 if source.is_file() and not (directory / dll).exists():
                     copy(source, directory / dll)
                     pending.append(directory / dll)
                     location = "/" + prefix.name.lower() + "/bin/" + dll
                     package = subprocess.check_output(["pacman", "-Qqo", location], text=True).strip()
-                    for notice in (prefix / "share/licenses" / package.split("-", 3)[-1]).glob("*"):
+                    for notice in (prefix / "share/licenses" / package.split("-", 4)[-1]).glob("*"):
                         if notice.is_file():
                             copy(notice, licenses / package / (notice.name + ".txt"))
 
 
 def macos():
-    for file in (runtime / "ffmpeg").glob("lib*.*.*.*.dylib"):
-        name, major, *_ = file.name.split(".")
-        file.rename(file.with_name(f"{name}.{major}.dylib"))
     arch = "arm64" if arm else "intel64"
     archive = download(f"macosx/vlc-{version}-{arch}.dmg",
                        "64a89d93cdd30b0e97131743e246373db82d6826ea882d265d46d74b136da2b7" if arm else
@@ -94,7 +93,7 @@ def macos():
     try:
         root = mount / "VLC.app/Contents/MacOS"
         for name in ("libvlc.5.dylib", "libvlccore.9.dylib"):
-            copy(root / "lib" / name, vlc / "lib" / name)
+            copy(root / "lib" / name, vlc / "lib" / re.sub(r"\.\d+\.", ".", name))
         for plugin in (root / "plugins").glob("*.dylib"):
             if kept(plugin):
                 copy(plugin, vlc / "plugins" / plugin.name)

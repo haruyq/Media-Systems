@@ -9,7 +9,8 @@ root = Path("build/media-natives", platform).resolve()
 if platform.startswith("windows"):
     prefix, suffix, player = "", ".dll", "libvlc.dll"
 elif platform.startswith("macos"):
-    prefix, suffix, player = "lib", ".dylib", "lib/libvlc.5.dylib"
+    prefix, suffix, player = "lib", ".dylib", "lib/libvlc.dylib"
+    core = c.CDLL(str(root / "vlc/lib/libvlccore.dylib"), mode=c.RTLD_GLOBAL)
     os.environ["VLC_PLUGIN_PATH"] = str(root / "vlc/plugins")
 else:
     prefix, suffix, player = "lib", ".so", "libvlc.so.5"

@@ -65,8 +65,8 @@ jobs:
         with:
           msystem: ${{ matrix.msystem }}
           update: true
-          install: make diffutils curl tar gzip unzip
-          pacboy: ${{ matrix.compiler }}:p pkgconf:p nasm:p libdvdnav:p libdvdread:p libx264:p libvpl:p ffnvcodec-headers:p amf-headers:p
+          install: make diffutils curl tar gzip unzip xz
+          pacboy: ${{ matrix.compiler }}:p pkgconf:p nasm:p meson:p ninja:p libx264:p libvpl:p ffnvcodec-headers:p amf-headers:p
       - if: runner.os == 'Windows'
         shell: msys2 {0}
         run: bash tools/screen-audio/build.sh build/media/runtime/audio

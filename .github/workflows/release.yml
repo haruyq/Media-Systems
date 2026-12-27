@@ -5,12 +5,21 @@ on:
     tags: ['v*', 'rebuild-v*']
 
 jobs:
+  natives:
+    uses: ./.github/workflows/build-natives.yml
+
   release:
+    needs: natives
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: libs-*
+          path: build/media-natives
+          merge-multiple: true
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -40,9 +49,15 @@ jobs:
       - run: python3 .github/scripts/verify-release.py "$VER"
       - run: ./gradlew :1.21.1-neoforge:runGameTestServer -Pmod_version="$VER"
       - run: ./gradlew :1.21.1-neoforge:runGameTestServer -PsableTests -Pmod_version="$VER"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sources-*
+          path: build/native-sources
+          merge-multiple: true
       - name: Publish verified JARs to GitHub
         run: |
-          files=()
+          tar -cf "media_systems-$VER-native-sources.tar" build/native-sources tools/media tools/screen-audio/*.{cpp,h,mm,sh} .github/workflows/build-natives.yml
+          files=("media_systems-$VER-native-sources.tar")
           for target in 1.21.1-neoforge 1.21.1-fabric 1.20.1-forge 1.20.1-fabric; do
             files+=("versions/$target/build/libs/media_systems-${VER}+mc$target.jar")
           done
@@ -59,7 +74,7 @@ jobs:
           {
             echo "Built from [$GITHUB_REF_NAME]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA)."
             echo
-            sed "s|(tools/screen-audio/bin)|($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/tools/screen-audio/bin)|g" INSTALLATION.md
+            cat INSTALLATION.md
             echo
             echo '<!-- release history -->'
             if grep -qx '<!-- release history -->' previous-notes.md; then

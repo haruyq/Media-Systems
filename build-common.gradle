@@ -99,6 +99,49 @@ def bundleWebrtc = tasks.register('bundleWebrtc', Sync) {
     }
 }
 sourceSets.main.resources.srcDir(bundleWebrtc)
+def mediaNatives = rootProject.layout.buildDirectory.dir('media-natives')
+def mediaRun = providers.gradleProperty('mediaRun')
+def stageMedia = rootProject.tasks.findByName('stageMedia') ?: rootProject.tasks.register('stageMedia', Exec) {
+    description = 'Stage the six library sets from a successful Build media libraries workflow (-PmediaRun=run_id).'
+    inputs.property 'runId', mediaRun.orElse('')
+    outputs.dir mediaNatives
+    doFirst {
+        if (!(mediaRun.getOrElse('') ==~ /[0-9]+/)) {
+            throw new GradleException('Pass the Build media libraries workflow run ID with -PmediaRun=run_id')
+        }
+    }
+    commandLine 'gh', 'run', 'download', mediaRun.getOrElse(''), '--repo', 'haruyq/Media-Systems',
+            '--pattern', 'libs-*', '--dir', new File(temporaryDir, mediaRun.getOrElse('')).absolutePath
+    doLast {
+        rootProject.sync {
+            from fileTree(new File(temporaryDir, mediaRun.get())) {
+                include 'libs-*/**'
+            }
+            eachFile { details ->
+                details.relativePath = new RelativePath(true, details.relativePath.segments.drop(1) as String[])
+            }
+            includeEmptyDirs = false
+            into mediaNatives
+        }
+    }
+}
+tasks.named('processResources', ProcessResources).configure {
+    if (mediaRun.isPresent()) dependsOn stageMedia
+    from(mediaNatives) {
+        into 'media_systems/natives'
+    }
+}
+tasks.named('jar').configure {
+    doFirst {
+        webrtcHashes.keySet().findAll { !it.endsWith('aarch32') }.each { platform ->
+            ['audio', 'ffmpeg', 'vlc'].each { group ->
+                if (!mediaNatives.get().file("$platform/$group/SHA256SUMS").asFile.isFile()) {
+                    throw new GradleException("Missing $platform $group. Run Build media libraries, then build with -PmediaRun=<run ID>.")
+                }
+            }
+        }
+    }
+}
 
 // Minecraft 26.1's note samples, verified against Mojang's asset index. Cached once in root build dir.
 def noteSounds = [

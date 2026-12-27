@@ -13,12 +13,21 @@ import org.jetbrains.annotations.Nullable;
 
 public final class ExternalTools {
     static final ReentrantReadWriteLock USE = new ReentrantReadWriteLock();
+    static volatile boolean used;
 
     private ExternalTools() {
     }
 
     public static Lock playbackLock() {
         return USE.readLock();
+    }
+
+    public static void playingVideoPage() {
+        used = true;
+    }
+
+    static String override(String tool, String configured) {
+        return configured.equals(tool) ? "" : configured;
     }
 
     public static Path require(String name, String configured, String source) throws IOException {
@@ -42,7 +51,7 @@ public final class ExternalTools {
 
     @Nullable
     static Path find(String name, String configured, @Nullable String path, @Nullable Path deps) {
-        if (!configured.isBlank() && !configured.equals(name)) {
+        if (!override(name, configured).isBlank()) {
             try {
                 Path file = Path.of(configured);
                 return available(file) ? file : null;

@@ -25,6 +25,7 @@ public final class ToolSetup {
     static final String YT = "yt-dlp";
     static final String DENO = "deno";
     private static final Path DEPS = ClientFiles.DIR.resolve("deps");
+    private static final Path VERSION = ClientFiles.DIR.resolve(".yt-dlp-version");
     private static volatile Tool yt = Tool.MISSING;
     private static volatile Tool deno = Tool.MISSING;
     private static volatile String latest = "";
@@ -32,6 +33,7 @@ public final class ToolSetup {
     private static volatile boolean busy;
     private static boolean started;
     private static boolean prompted;
+    private static boolean checkedPlayback;
     private static long nextScan;
 
     private ToolSetup() {
@@ -66,15 +68,23 @@ public final class ToolSetup {
                 } catch (IOException failed) {
                     status = text("folder_error");
                 }
-                scan();
-                if (yt.file() != null && automaticUpdates()) {
+                yt = Tool.MISSING.detect(YT, false);
+                deno = Tool.MISSING.detect(DENO, false);
+                if (yt.file() != null && automaticUpdates() && !prompted) {
                     update();
-                } else if (!suppressed() && !yt.version().isEmpty() && deno.file() != null) {
+                } else if (!suppressed() && !yt.version().isEmpty() && !yt.version().equals("?") && deno.file() != null) {
                     latest = ToolVersions.latest();
                 }
             });
         }
         if (!started || busy) return;
+        if (ExternalTools.used && !checkedPlayback) {
+            checkedPlayback = true;
+            if (yt.version().equals("?") && !suppressed()) {
+                run(() -> yt = Tool.MISSING.detect(YT, true));
+                return;
+            }
+        }
         if (!prompted && mc.screen instanceof TitleScreen title) {
             prompted = true;
             if (!suppressed()) {
@@ -94,31 +104,36 @@ public final class ToolSetup {
     private record Tool(@Nullable Path file, long modified, String version, boolean managed) {
         static final Tool MISSING = new Tool(null, 0, "", false);
 
-        Tool detect(String name) throws InterruptedException {
+        Tool detect(String name, boolean probe) throws InterruptedException {
             String configured = configured(name);
             Path path = ExternalTools.locate(name, configured);
             if (path == null) return MISSING;
             long time = path.toFile().lastModified();
             boolean own = ToolDistribution.AUTOMATIC && name.equals(YT) && configured.isBlank();
             if (path.equals(file) && time == modified && (own || !managed)) return this;
-            return new Tool(path, time, ToolVersions.read(name, path), own && ToolDistribution.managed(path));
+            String version = probe ? ToolVersions.read(name, path) : "?";
+            if (name.equals(YT)) {
+                if (probe) ToolVersions.remember(VERSION, path, version);
+                else version = ToolVersions.cached(VERSION, path);
+            }
+            return new Tool(path, time, version, own && ToolDistribution.managed(path));
         }
     }
 
     private static String configured(String tool) {
-        return (tool.equals(YT) ? ClientConfig.YT_DLP_PATH : ClientConfig.DENO_PATH).get();
+        return ExternalTools.override(tool, (tool.equals(YT) ? ClientConfig.YT_DLP_PATH : ClientConfig.DENO_PATH).get());
     }
 
     private static void scan() throws InterruptedException {
-        yt = yt.detect(YT);
-        deno = deno.detect(DENO);
+        yt = yt.detect(YT, true);
+        deno = deno.detect(DENO, true);
     }
 
     static void rescan() {
         run(() -> {
             status = text("checking");
-            yt = Tool.MISSING.detect(YT);
-            deno = Tool.MISSING.detect(DENO);
+            yt = Tool.MISSING.detect(YT, true);
+            deno = Tool.MISSING.detect(DENO, true);
             status = Component.empty();
         });
     }
@@ -141,7 +156,8 @@ public final class ToolSetup {
                         failure = text("failed", tool);
                     }
                 }
-                scan();
+                yt = Tool.MISSING.detect(YT, true);
+                deno = Tool.MISSING.detect(DENO, true);
                 if (managed()) Minecraft.getInstance().execute(() -> automaticUpdates(autoUpdates));
                 status = failure == null ? text("installed") : failure;
             });
@@ -157,7 +173,7 @@ public final class ToolSetup {
                 status = text("updating");
                 Files.move(Files.createTempFile(DEPS, ".yt-dlp-check-", ".tmp"), stamp, StandardCopyOption.REPLACE_EXISTING);
                 ToolDistribution.update(yt.file());
-                yt = Tool.MISSING.detect(YT);
+                yt = Tool.MISSING.detect(YT, true);
                 status = Component.empty();
             } catch (IOException | RuntimeException failed) {
                 status = text("failed", YT);

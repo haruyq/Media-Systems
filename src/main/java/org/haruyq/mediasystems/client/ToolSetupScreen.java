@@ -150,7 +150,7 @@ public final class ToolSetupScreen extends Screen {
                 ToolSetup.skip();
                 onClose();
             }).bounds(left() + half + 6, height - 72, wide() - half - 6, 20).build());
-            addRenderableWidget(Button.builder(text("settings"), b -> minecraft.setScreen(settings(parent)))
+            addRenderableWidget(Button.builder(text("settings"), b -> ToolSetup.open(parent))
                     .bounds(left(), height - 46, wide(), 20).build());
         }
         contentHeight = y;

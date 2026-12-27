@@ -5,7 +5,9 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -21,6 +23,31 @@ final class ToolVersions {
     private static final String LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest";
 
     private ToolVersions() {
+    }
+
+    private static String stamp(Path file) throws IOException {
+        return file.toAbsolutePath().normalize().hashCode() + " " + Files.size(file) + " " + Files.getLastModifiedTime(file);
+    }
+
+    // A title-screen update check must not start an arbitrary program found on PATH.
+    static String cached(Path cache, Path file) {
+        try {
+            if (Files.isRegularFile(cache, LinkOption.NOFOLLOW_LINKS) && Files.size(cache) <= 256) {
+                List<String> lines = Files.readAllLines(cache);
+                if (lines.size() == 2 && lines.get(0).equals(stamp(file))) return parse("yt-dlp", lines.get(1));
+            }
+        } catch (IOException ignored) {
+        }
+        return "?";
+    }
+
+    static void remember(Path cache, Path file, String version) {
+        if (!RELEASE.matcher(version).matches()) return;
+        try {
+            Files.writeString(cache, stamp(file) + "\n" + version, LinkOption.NOFOLLOW_LINKS,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        } catch (IOException ignored) {
+        }
     }
 
     static String read(String tool, @Nullable Path file) throws InterruptedException {

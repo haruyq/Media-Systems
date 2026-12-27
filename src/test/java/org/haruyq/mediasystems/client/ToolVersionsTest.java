@@ -42,6 +42,20 @@ class ToolVersionsTest {
     }
 
     @Test
+    void recognizesDefaultNamesAndInvalidatesManuallyReplacedVersions(@TempDir Path dir) throws Exception {
+        assertEquals("", ExternalTools.override("yt-dlp", "yt-dlp"));
+        assertEquals("", ExternalTools.override("deno", "deno"));
+        assertEquals("/custom/path", ExternalTools.override("yt-dlp", "/custom/path"));
+        Path cache = dir.resolve("version");
+        Path file = Files.writeString(dir.resolve("yt-dlp"), "first");
+        assertEquals("?", ToolVersions.cached(cache, file));
+        ToolVersions.remember(cache, file, "2026.10.20");
+        assertEquals("2026.10.20", ToolVersions.cached(cache, file));
+        Files.writeString(file, "replacement");
+        assertEquals("?", ToolVersions.cached(cache, file));
+    }
+
+    @Test
     void waitsAFullDayBetweenUpdateAttempts(@TempDir Path dir) throws Exception {
         Path stamp = dir.resolve("stamp");
         assertTrue(ToolVersions.due(stamp, System.currentTimeMillis()));

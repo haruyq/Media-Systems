@@ -235,6 +235,7 @@ public final class YtDlp {
         builder.environment().put("PYTHONIOENCODING", "utf-8");
         builder.environment().put("PYTHONUTF8", "1");
         Process process = builder.start();
+        ExternalTools.playingVideoPage();
         CompletableFuture<String> out = CompletableFuture.supplyAsync(() -> readLines(process.getInputStream(), lines));
         CompletableFuture<String> err = CompletableFuture.supplyAsync(() -> readLines(process.getErrorStream(), lines));
         try {

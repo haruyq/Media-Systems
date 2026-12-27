@@ -26,13 +26,96 @@ jobs:
       - run: ./gradlew :1.20.1-forge:build :1.20.1-fabric:build -Pmod_version=${GITHUB_REF_NAME#v}
       - run: ./gradlew :1.21.1-neoforge:runGameTestServer -Pmod_version=${GITHUB_REF_NAME#v}
       - run: ./gradlew :1.21.1-neoforge:runGameTestServer -PsableTests -Pmod_version=${GITHUB_REF_NAME#v}
-      - run: |
+      - id: github-release
+        run: |
           VER="${GITHUB_REF_NAME#v}"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
           gh release create "$GITHUB_REF_NAME" \
             "versions/1.21.1-neoforge/build/libs/media_systems-${VER}+mc1.21.1-neoforge.jar" \
             "versions/1.21.1-fabric/build/libs/media_systems-${VER}+mc1.21.1-fabric.jar" \
             "versions/1.20.1-forge/build/libs/media_systems-${VER}+mc1.20.1-forge.jar" \
             "versions/1.20.1-fabric/build/libs/media_systems-${VER}+mc1.20.1-fabric.jar" \
             --generate-notes
+          gh release view "$GITHUB_REF_NAME" --json body -q .body > release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}
+      # Upload each target jar as an independent primary file on CurseForge.
+      # Skipped until CURSEFORGE_PROJECT_ID (repository variable or secret) and CURSEFORGE_TOKEN (secret) are set.
+      - id: curseforge
+        run: |
+          if [ -n "${CF_VAR_ID:-$CF_SECRET_ID}" ] && [ -n "$CF_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping CurseForge upload: set CURSEFORGE_PROJECT_ID (variable or secret) and CURSEFORGE_TOKEN (secret)."
+          fi
+        env:
+          CF_VAR_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CF_SECRET_ID: ${{ secrets.CURSEFORGE_PROJECT_ID }}
+          CF_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+      - name: Upload 1.21.1 NeoForge to CurseForge
+        if: steps.curseforge.outputs.enabled == 'true'
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: versions/1.21.1-neoforge/build/libs/media_systems-${{ steps.github-release.outputs.version }}+mc1.21.1-neoforge.jar
+          name: Media Systems ${{ steps.github-release.outputs.version }} (1.21.1 NeoForge)
+          version: ${{ steps.github-release.outputs.version }}+mc1.21.1-neoforge
+          loaders: neoforge
+          game-versions: 1.21.1
+          java: 21
+          environment: both
+          # Ponder and Flywheel are bundled via jarJar; ignore the embedded ponder dependency on CurseForge.
+          dependencies: |
+            ponder(required)#(ignore:curseforge)
+          changelog-file: release-notes.md
+      - name: Upload 1.21.1 Fabric to CurseForge
+        if: steps.curseforge.outputs.enabled == 'true'
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: versions/1.21.1-fabric/build/libs/media_systems-${{ steps.github-release.outputs.version }}+mc1.21.1-fabric.jar
+          name: Media Systems ${{ steps.github-release.outputs.version }} (1.21.1 Fabric)
+          version: ${{ steps.github-release.outputs.version }}+mc1.21.1-fabric
+          loaders: fabric
+          game-versions: 1.21.1
+          java: 21
+          environment: both
+          dependencies: |
+            fabric-api(required)
+          changelog-file: release-notes.md
+      - name: Upload 1.20.1 Forge to CurseForge
+        if: steps.curseforge.outputs.enabled == 'true'
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: versions/1.20.1-forge/build/libs/media_systems-${{ steps.github-release.outputs.version }}+mc1.20.1-forge.jar
+          name: Media Systems ${{ steps.github-release.outputs.version }} (1.20.1 Forge)
+          version: ${{ steps.github-release.outputs.version }}+mc1.20.1-forge
+          loaders: forge
+          game-versions: 1.20.1
+          java: 17
+          environment: both
+          # Ponder, Flywheel and MixinExtras are bundled via jarJar; ignore the embedded ponder dependency on CurseForge.
+          dependencies: |
+            ponder(required)#(ignore:curseforge)
+          changelog-file: release-notes.md
+      - name: Upload 1.20.1 Fabric to CurseForge
+        if: steps.curseforge.outputs.enabled == 'true'
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: versions/1.20.1-fabric/build/libs/media_systems-${{ steps.github-release.outputs.version }}+mc1.20.1-fabric.jar
+          name: Media Systems ${{ steps.github-release.outputs.version }} (1.20.1 Fabric)
+          version: ${{ steps.github-release.outputs.version }}+mc1.20.1-fabric
+          loaders: fabric
+          game-versions: 1.20.1
+          java: 17
+          environment: both
+          dependencies: |
+            fabric-api(required)
+          changelog-file: release-notes.md

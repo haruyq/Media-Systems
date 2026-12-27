@@ -9,7 +9,9 @@ case $platform in
     windows-*)
         if [[ $platform == windows-aarch64 ]]; then compiler=clang++; fi
         flags=(-shared -s -o "$out/cms-media.dll")
-        echo "NATIVE_PREFIX=$(cygpath -m "$MINGW_PREFIX")" >> "$GITHUB_ENV"
+        if [[ -n ${GITHUB_ENV:-} ]]; then
+            echo "NATIVE_PREFIX=$(cygpath -m "$MINGW_PREFIX")" >> "$GITHUB_ENV"
+        fi
         ;;
     linux-*)
         flags=(-shared -fPIC -s '-Wl,-rpath,$ORIGIN' -o "$out/libcms-media.so")

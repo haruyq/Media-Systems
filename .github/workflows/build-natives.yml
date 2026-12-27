@@ -100,10 +100,17 @@ jobs:
       - name: Collect and test libraries
         shell: bash
         run: |
-          python tools/media/package.py "$PLATFORM"
+          python -u tools/media/package.py "$PLATFORM"
           python tools/media/check.py "$PLATFORM"
       - uses: actions/upload-artifact@v4
         with:
           name: libs-${{ matrix.platform }}
           path: build/media-natives
           retention-days: 7
+      - if: matrix.platform == 'linux-x86_64' || matrix.platform == 'windows-x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sources-${{ matrix.platform }}
+          path: build/media/sources
+          retention-days: 7
+          compression-level: 0

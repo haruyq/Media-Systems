@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import zipfile
 
 platform = sys.argv[1]
@@ -73,13 +74,17 @@ def windows():
                 if source.is_file() and not (directory / dll).exists():
                     copy(source, directory / dll)
                     pending.append(directory / dll)
-                    package = subprocess.check_output(["pacman", "-Qqo", source.as_posix()], text=True).strip()
+                    location = "/" + prefix.name.lower() + "/bin/" + dll
+                    package = subprocess.check_output(["pacman", "-Qqo", location], text=True).strip()
                     for notice in (prefix / "share/licenses" / package.split("-", 3)[-1]).glob("*"):
                         if notice.is_file():
                             copy(notice, licenses / package / (notice.name + ".txt"))
 
 
 def macos():
+    for file in (runtime / "ffmpeg").glob("lib*.*.*.*.dylib"):
+        name, major, *_ = file.name.split(".")
+        file.rename(file.with_name(f"{name}.{major}.dylib"))
     arch = "arm64" if arm else "intel64"
     archive = download(f"macosx/vlc-{version}-{arch}.dmg",
                        "64a89d93cdd30b0e97131743e246373db82d6826ea882d265d46d74b136da2b7" if arm else
@@ -104,7 +109,6 @@ def linux():
     lib = Path("/usr/lib", triple)
     files = [lib / "libvlc.so.5", lib / "libvlccore.so.9"]
     files += [file for file in (lib / "vlc/plugins").rglob("*_plugin.so") if kept(file)]
-    packages = set()
     system = re.compile(r"(lib(c|dl|pthread|m|rt|resolv|util|gcc_s|stdc\+\+|anl|mvec)\.so\.|ld-linux)")
     for file in files:
         path = file.relative_to(lib)
@@ -122,10 +126,10 @@ def linux():
         for file in directory.rglob("*.so*"):
             rpath = "$ORIGIN" + "/.." * (len(file.relative_to(directory).parts) - 1)
             subprocess.run(["patchelf", "--set-rpath", rpath, file], check=True)
-    for file in files:
-        packages.add(file.name)
-    owners = subprocess.run(["dpkg-query", "-S", *["*/" + name for name in sorted(packages)]],
-                            text=True, stdout=subprocess.PIPE, check=True)
+    paths = {str(file.resolve()) for file in files}
+    paths.update({str(file) for file in files})
+    owners = subprocess.run(["dpkg-query", "-S", *sorted(paths)], text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL)
     for package in sorted({line.split(":")[0] for line in owners.stdout.splitlines()}):
         notice = Path("/usr/share/doc", package, "copyright")
         if notice.is_file():
@@ -133,6 +137,15 @@ def linux():
     (licenses / "linux-packages.txt").write_bytes(subprocess.check_output(
         ["dpkg-query", "-W", "-f", "${Package} ${Version} ${source:Package} ${source:Version}\n"]))
 
+
+if platform.startswith(("windows", "macos")):
+    source = download(f"vlc-{version}.tar.xz", "e7cab503d1d7d5849b89d2cf0e1ee60d0ef6d012407791b644b9cfc0cc225fdf")
+    with tarfile.open(source) as archive:
+        for name in ("COPYING", "COPYING.LIB", "AUTHORS"):
+            if f"vlc-{version}/{name}" in archive.getnames():
+                (licenses / f"VLC-{name}.txt").write_bytes(archive.extractfile(f"vlc-{version}/{name}").read())
+    if platform == "windows-x86_64":
+        copy(source, work / "sources" / source.name)
 
 if platform.startswith("windows"):
     windows()

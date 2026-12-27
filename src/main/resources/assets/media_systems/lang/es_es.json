@@ -429,6 +429,7 @@
   "media_systems.screen_server.showing": "Compartiendo: %s",
   "media_systems.screen_server.host": "Compartido por %s",
   "block.media_systems.screen_share_monitor": "Monitor",
+  "media_systems.tools.notice": "Media Systems usa herramientas externas opcionales para reproducir y compartir contenido. Instálalas manualmente desde fuentes fiables bajo tu responsabilidad. Consulta las notas de la versión.",
   "media_systems.screen_share.title": "Compartir pantalla",
   "media_systems.screen_share.apps": "Aplicaciones",
   "media_systems.screen_share.screens": "Pantalla completa",

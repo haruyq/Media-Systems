@@ -12,7 +12,7 @@ public final class P2pFeature implements Feature {
     /** STUN servers players use to find their public address for direct P2P (default: Cloudflare). Never TURN. */
     public static final MsConfig.Value<List<? extends String>> STUN_URLS = ServerConfig.stunUrls(
             "p2pStunUrls",
-            "STUN servers players use for direct P2P NAT traversal (default: stun:stun.cloudflare.com:3478). Empty is enough on a LAN. Only stun: URLs are accepted; TURN relays are never allowed.",
+            "STUN servers players use for direct P2P NAT traversal (default: stun:stun.cloudflare.com:3478). Empty is enough on a LAN. Clients ignore other endpoints.",
             List.of(Protocol.DEFAULT_STUN_URL));
 
     /** Validated STUN URLs currently configured on this server (default Cloudflare when config is not loaded). */

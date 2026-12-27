@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'rebuild-v*']
 
 jobs:
   release:
@@ -20,25 +20,58 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
-      # The tag (v1.2.3 -> 1.2.3) sets the mod version across all 4 targets, so every jar and metadata file matches.
-      # Nothing is released unless all 4 builds, unit tests, and game tests pass.
-      - run: ./gradlew :1.21.1-neoforge:build :1.21.1-fabric:build -Pmod_version=${GITHUB_REF_NAME#v}
-      - run: ./gradlew :1.20.1-forge:build :1.20.1-fabric:build -Pmod_version=${GITHUB_REF_NAME#v}
-      - run: ./gradlew :1.21.1-neoforge:runGameTestServer -Pmod_version=${GITHUB_REF_NAME#v}
-      - run: ./gradlew :1.21.1-neoforge:runGameTestServer -PsableTests -Pmod_version=${GITHUB_REF_NAME#v}
-      - id: github-release
+      - id: target
         run: |
-          VER="${GITHUB_REF_NAME#v}"
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
-          gh release create "$GITHUB_REF_NAME" \
-            "versions/1.21.1-neoforge/build/libs/media_systems-${VER}+mc1.21.1-neoforge.jar" \
-            "versions/1.21.1-fabric/build/libs/media_systems-${VER}+mc1.21.1-fabric.jar" \
-            "versions/1.20.1-forge/build/libs/media_systems-${VER}+mc1.20.1-forge.jar" \
-            "versions/1.20.1-fabric/build/libs/media_systems-${VER}+mc1.20.1-fabric.jar" \
-            --generate-notes
-          gh release view "$GITHUB_REF_NAME" --json body -q .body > release-notes.md
+          if [[ "$GITHUB_REF_NAME" =~ ^rebuild-(v[0-9]+\.[0-9]+\.[0-9]+)-[0-9]+$ ]]; then
+            tag="${BASH_REMATCH[1]}"
+            gh release view "$tag" --json body -q .body > previous-notes.md
+          elif [[ "$GITHUB_REF_NAME" == v* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "VER=${tag#v}" >> "$GITHUB_ENV"
         env:
           GH_TOKEN: ${{ github.token }}
+      - run: ./gradlew :1.21.1-neoforge:build :1.21.1-fabric:build -Pmod_version="$VER"
+      - run: ./gradlew :1.20.1-forge:build :1.20.1-fabric:build -Pmod_version="$VER"
+      - run: python3 .github/scripts/verify-release.py "$VER"
+      - run: ./gradlew :1.21.1-neoforge:runGameTestServer -Pmod_version="$VER"
+      - run: ./gradlew :1.21.1-neoforge:runGameTestServer -PsableTests -Pmod_version="$VER"
+      - name: Publish verified JARs to GitHub
+        run: |
+          files=()
+          for target in 1.21.1-neoforge 1.21.1-fabric 1.20.1-forge 1.20.1-fabric; do
+            files+=("versions/$target/build/libs/media_systems-${VER}+mc$target.jar")
+          done
+          if [[ "$TAG" == "$GITHUB_REF_NAME" ]]; then
+            gh release create "$TAG" "${files[@]}" --verify-tag --generate-notes
+            gh release view "$TAG" --json body -q .body > previous-notes.md
+          else
+            gh release upload "$TAG" "${files[@]}" --clobber
+          fi
+          for file in "${files[@]}"; do
+            actual=$(gh release view "$TAG" --json assets -q ".assets[] | select(.name == \"${file##*/}\") | .digest")
+            [[ "$actual" == "sha256:$(sha256sum "$file" | cut -d' ' -f1)" ]]
+          done
+          {
+            echo "Built from [$GITHUB_REF_NAME]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA)."
+            echo
+            sed "s|(tools/screen-audio/bin)|($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/tools/screen-audio/bin)|g" INSTALLATION.md
+            echo
+            echo '<!-- release history -->'
+            if grep -qx '<!-- release history -->' previous-notes.md; then
+              sed '1,/^<!-- release history -->$/d' previous-notes.md
+            else
+              cat previous-notes.md
+            fi
+          } > release-notes.md
+          gh release edit "$TAG" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.target.outputs.tag }}
       # Upload each target jar as an independent primary file on CurseForge.
       # Skipped until CURSEFORGE_PROJECT_ID (repository variable or secret) and CURSEFORGE_TOKEN (secret) are set.
       - id: curseforge
@@ -59,9 +92,9 @@ jobs:
         with:
           curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: versions/1.21.1-neoforge/build/libs/media_systems-${{ steps.github-release.outputs.version }}+mc1.21.1-neoforge.jar
-          name: Media Systems ${{ steps.github-release.outputs.version }} (1.21.1 NeoForge)
-          version: ${{ steps.github-release.outputs.version }}+mc1.21.1-neoforge
+          files: versions/1.21.1-neoforge/build/libs/media_systems-${{ steps.target.outputs.version }}+mc1.21.1-neoforge.jar
+          name: Media Systems ${{ steps.target.outputs.version }} (1.21.1 NeoForge)
+          version: ${{ steps.target.outputs.version }}+mc1.21.1-neoforge
           loaders: neoforge
           game-versions: 1.21.1
           java: 21
@@ -76,9 +109,9 @@ jobs:
         with:
           curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: versions/1.21.1-fabric/build/libs/media_systems-${{ steps.github-release.outputs.version }}+mc1.21.1-fabric.jar
-          name: Media Systems ${{ steps.github-release.outputs.version }} (1.21.1 Fabric)
-          version: ${{ steps.github-release.outputs.version }}+mc1.21.1-fabric
+          files: versions/1.21.1-fabric/build/libs/media_systems-${{ steps.target.outputs.version }}+mc1.21.1-fabric.jar
+          name: Media Systems ${{ steps.target.outputs.version }} (1.21.1 Fabric)
+          version: ${{ steps.target.outputs.version }}+mc1.21.1-fabric
           loaders: fabric
           game-versions: 1.21.1
           java: 21
@@ -92,9 +125,9 @@ jobs:
         with:
           curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: versions/1.20.1-forge/build/libs/media_systems-${{ steps.github-release.outputs.version }}+mc1.20.1-forge.jar
-          name: Media Systems ${{ steps.github-release.outputs.version }} (1.20.1 Forge)
-          version: ${{ steps.github-release.outputs.version }}+mc1.20.1-forge
+          files: versions/1.20.1-forge/build/libs/media_systems-${{ steps.target.outputs.version }}+mc1.20.1-forge.jar
+          name: Media Systems ${{ steps.target.outputs.version }} (1.20.1 Forge)
+          version: ${{ steps.target.outputs.version }}+mc1.20.1-forge
           loaders: forge
           game-versions: 1.20.1
           java: 17
@@ -109,9 +142,9 @@ jobs:
         with:
           curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID || secrets.CURSEFORGE_PROJECT_ID }}
           curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
-          files: versions/1.20.1-fabric/build/libs/media_systems-${{ steps.github-release.outputs.version }}+mc1.20.1-fabric.jar
-          name: Media Systems ${{ steps.github-release.outputs.version }} (1.20.1 Fabric)
-          version: ${{ steps.github-release.outputs.version }}+mc1.20.1-fabric
+          files: versions/1.20.1-fabric/build/libs/media_systems-${{ steps.target.outputs.version }}+mc1.20.1-fabric.jar
+          name: Media Systems ${{ steps.target.outputs.version }} (1.20.1 Fabric)
+          version: ${{ steps.target.outputs.version }}+mc1.20.1-fabric
           loaders: fabric
           game-versions: 1.20.1
           java: 17

@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.haruyq.mediasystems.MediaSystems;
+import org.haruyq.mediasystems.client.ClientConfig;
 import org.haruyq.mediasystems.client.ClientFiles;
 import org.haruyq.mediasystems.p2p.Transport;
 import org.haruyq.mediasystems.playback.VideoFrame;
@@ -61,7 +62,7 @@ public final class ShareScreen extends Screen {
     private static final int ROW = 14;
     /** What the host chose last, offered again next time. */
     private static ScreenShare.Settings remembered = new ScreenShare.Settings(
-            new ScreenShare.Source(false, 0, "Screen 1"), 30, 1080, 6000, ScreenShare.Sound.PC, null);
+            new ScreenShare.Source(false, 0, "Screen 1"), 30, 1080, 6000, ScreenShare.Sound.NONE, null);
 
     private record Card(ScreenShare.Source source, @Nullable ResourceLocation thumbnail, int width, int height) {
     }
@@ -357,6 +358,9 @@ public final class ShareScreen extends Screen {
                         .withStyle(ChatFormatting.RED));
             }
         });
+        if (ClientConfig.SCREEN_AUDIO_PATH.get().isBlank()) {
+            return;
+        }
         MsThreads.startDaemon("CMS screen share sound devices", () -> {
             try {
                 List<ScreenSound.Device> listed = ScreenSound.devices(ScreenSound.exe());

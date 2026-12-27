@@ -16,7 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 public enum MediaKind {
     /** An http(s) page or media file: the API, a provider or the file's host plays it. */
     WEB(true, Streams.BARRIER_TICKS, null),
-    /** A live RTSP camera or encoder, which clients open themselves; the API never sees it or its credentials. */
+    /** A live RTSP camera or encoder that clients open without embedded credentials. */
     RTSP(true, Streams.BARRIER_TICKS, "RTSP live"),
     /**
      * A disc a player shares over P2P (see DiscUrl): allowed whatever the host list says, as it never leaves the
@@ -73,7 +73,7 @@ public enum MediaKind {
             return shared.screen() ? SCREEN : DISC;
         }
         URI uri = uri(url);
-        if (uri == null || uri.getHost() == null || uri.getScheme() == null) {
+        if (uri == null || uri.getHost() == null || uri.getScheme() == null || uri.getRawUserInfo() != null) {
             return null;
         }
         String scheme = uri.getScheme().toLowerCase(Locale.ROOT);

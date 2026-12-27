@@ -101,13 +101,13 @@ class P2pTest {
     }
 
     @Test
-    void downloadsTheWebrtcNativesOfTheVersionItIsBuiltWith() throws Exception {
+    void bundlesTheWebrtcNativesOfTheVersionItIsBuiltWith() throws Exception {
         java.util.Properties pom = new java.util.Properties();
         try (var in = dev.onvoid.webrtc.PeerConnectionFactory.class.getResourceAsStream(
                 "/META-INF/maven/dev.onvoid.webrtc/webrtc-java/pom.properties")) {
             pom.load(in);
         }
         assertEquals(pom.getProperty("version"), Transport.WEBRTC_VERSION,
-                "update Transport.WEBRTC_VERSION and its SHA-256s with webrtc_version");
+                "update Transport.WEBRTC_VERSION and the native hashes with webrtc_version");
     }
 }

@@ -1,11 +1,14 @@
 # Media Systems
 
-様々なメディアをゲーム内で再生可能にするNeoForge向けMod
+様々なメディアをゲーム内で再生可能にするMod
 
 ## 対応環境
 
-- Minecraft 1.21.1 / NeoForge 21.1
-- Java 21
+- Minecraft 1.21.1 / NeoForge 21.1・Fabric / Java 21
+- Minecraft 1.20.1 / Forge・Fabric / Java 17
+- Fabric 版には Fabric API が必要です。
+
+再生・共有用の外部ツールは手動で導入してください。[導入方法と共有時の注意事項](INSTALLATION.md) に必要なツールと設定方法をまとめています。
 
 ## 2.0.0 の投光器と街灯
 

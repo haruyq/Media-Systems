@@ -74,31 +74,6 @@ class YtDlpTest {
     }
 
     @Test
-    void cookiesKeepYoutubeAlone() {
-        String kept = CookieReceiver.youtubeOnly("""
-                # Netscape HTTP Cookie File
-                .youtube.com\tTRUE\t/\tTRUE\t0\tSID\tabc
-                .evil.test\tTRUE\t/\tTRUE\t0\tSID\tx
-                www.youtube.com\tFALSE\t/\tFALSE\t0\tPREF\tf
-                """);
-        assertNotNull(kept);
-        assertTrue(kept.contains("SID\tabc") && kept.contains("PREF\tf"));
-        assertFalse(kept.contains("evil"));
-        assertNull(CookieReceiver.youtubeOnly(".evil.test\tTRUE\t/\tTRUE\t0\tSID\tx\n"), "nothing for YouTube");
-        assertNull(CookieReceiver.youtubeOnly("<html>not cookies</html>"));
-    }
-
-    @Test
-    void readsBothChecksumFormats() throws Exception {
-        String sums = "e51e69e89489f199530f13d32a4342da3ddb2cf34842f364603a066db05afbf3  yt-dlp\n"
-                + "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d  yt-dlp.exe\n";
-        assertEquals("f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d", Tools.sumFor(sums, "yt-dlp.exe"));
-        assertEquals("e51e69e89489f199530f13d32a4342da3ddb2cf34842f364603a066db05afbf3", Tools.sumFor(sums, "yt-dlp"));
-        String deno = "Algorithm : SHA256\nHash      : CBA84B26E0DF5AE7F74FC66B86A95B866872A86292EBD84FA1E959927EDD93BF\n";
-        assertEquals("CBA84B26E0DF5AE7F74FC66B86A95B866872A86292EBD84FA1E959927EDD93BF", Tools.sumFor(deno, null));
-    }
-
-    @Test
     void playlistLinksAreReadAndFilledUpToTheDiscsCapacity() {
         String list = "https://www.youtube.com/playlist?list=PL123";
         assertTrue(YtDlp.isPlaylist(list));

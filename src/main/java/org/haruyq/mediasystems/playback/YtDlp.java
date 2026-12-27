@@ -8,7 +8,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import org.haruyq.mediasystems.client.ExternalTools;
 import org.haruyq.mediasystems.stream.ProviderUrls;
 import org.haruyq.mediasystems.stream.Streams;
 
@@ -28,10 +28,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Resolves a page to its media with yt-dlp on this computer (see Tools), for displays: YouTube with the cookies the
- * browser extension sent (see CookieReceiver), PO Tokens from the provider, and Deno for its challenges; and every
- * other site yt-dlp knows. Only formats with plain URLs are picked, never SABR-only ones (yt-dlp has no URL for
- * those). HLS comes first: VLC plays its master playlist and seeks in it. YouTube's DASH files can't stand in for
+ * Resolves a page using the local yt-dlp installation. Only formats with plain URLs are picked, never SABR-only
+ * ones (yt-dlp has no URL for those). HLS comes first: VLC plays its master playlist and seeks in it. YouTube's DASH files can't stand in for
  * it: those of some clients (TV) answer a Range header with 403, and VLC 3 crashes seeking a DASH manifest that
  * puts the byte range in each segment's URL instead. Separate MP4 video and audio of other sites play as a local
  * DASH manifest, which VLC can seek in (see NativeMediaResolver).
@@ -209,10 +207,7 @@ public final class YtDlp {
         return out;
     }
 
-    /**
-     * Runs yt-dlp on {@code page} with {@code options} (and those every run takes: Deno, the cookies, the PO Token
-     * provider), returning what it printed; fails with its reason, or if it takes longer than {@code timeoutSeconds}.
-     */
+    /** Runs the player's yt-dlp with an isolated configuration and a time limit. */
     static String run(URI page, long timeoutSeconds, String... options) throws IOException, InterruptedException {
         return run(page, timeoutSeconds, line -> { }, options);
     }
@@ -220,22 +215,10 @@ public final class YtDlp {
     /** {@link #run}, giving {@code lines} each line yt-dlp writes, from either of its threads, as it writes it. */
     static String run(URI page, long timeoutSeconds, Consumer<String> lines, String... options)
             throws IOException, InterruptedException {
-        Tools.Installed tools = Tools.ensure();
-        // UTF-8 out, as read below: the frozen yt-dlp.exe ignores PYTHONUTF8 and would print paths (a Japanese game
-        // folder) in the system code page.
-        List<String> command = new ArrayList<>(List.of(tools.ytDlp().toString(), "--ignore-config", "--no-warnings",
-                "--no-playlist", "--encoding", "utf-8", "--js-runtimes", "deno:" + tools.deno()));
+        var ytDlp = ExternalTools.require("yt-dlp", "", "github.com/yt-dlp/yt-dlp/releases");
+        List<String> command = new ArrayList<>(List.of(ytDlp.toString(), "--ignore-config", "--no-plugin-dirs",
+                "--no-remote-components", "--no-warnings", "--no-playlist", "--encoding", "utf-8"));
         command.addAll(List.of(options));
-        if (Files.isRegularFile(CookieReceiver.FILE)) {
-            command.addAll(List.of("--cookies", CookieReceiver.FILE.toString()));
-        }
-        String pot = Tools.potServer(tools);
-        if (pot != null) {
-            command.addAll(List.of("--plugin-dirs", tools.plugins().toString(),
-                    "--extractor-args", "youtubepot-bgutilhttp:base_url=" + pot,
-                    // mweb's streams need a PO Token, which the provider gives: another client to fall back on.
-                    "--extractor-args", "youtube:player_client=default,mweb"));
-        }
         command.add("--");
         command.add(page.toString());
         ProcessBuilder builder = new ProcessBuilder(command);

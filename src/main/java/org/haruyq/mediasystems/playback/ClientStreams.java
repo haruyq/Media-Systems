@@ -24,7 +24,6 @@ import org.haruyq.mediasystems.audio.SpatialStreamFeeder;
 import org.haruyq.mediasystems.blocks.broadcast.BroadcastOcclusion;
 import org.haruyq.mediasystems.blocks.broadcast.BroadcastProfile;
 import org.haruyq.mediasystems.blocks.broadcast.client.BroadcastAudioStream;
-import org.haruyq.mediasystems.client.ClientConfig;
 import org.haruyq.mediasystems.stream.EmitterRange;
 import org.haruyq.mediasystems.stream.MediaSource;
 import org.haruyq.mediasystems.stream.StreamFeature;
@@ -55,6 +54,7 @@ import net.minecraft.client.resources.sounds.SoundInstance;
  * broadcast or radio stream, one music emitter's; different slots play at the same time.
  */
 public final class ClientStreams {
+    private static boolean toolsNoticeShown;
     private static final Set<Slot> PLAYING = new LinkedHashSet<>();
     /** Bounds concurrent local yt-dlp/TVer title lookups when a playlist tooltip misses the server SQLite cache. */
     private static final Semaphore TITLE_LOOKUPS = new Semaphore(2);
@@ -602,12 +602,7 @@ public final class ClientStreams {
             }
         });
         MsClientEvents.onClientSetup(() -> {
-            // Loading Vlc downloads it the first time, so its class is first touched on a thread of its own.
             MsThreads.startDaemon("CMS VLC loader", Vlc::preload);
-            Tools.preload();
-            if (ClientConfig.YOUTUBE_COOKIES.get()) {
-                CookieReceiver.start();
-            }
             if (SpatialAudioClient.isActive()) {
                 LogUtils.getLogger().info("CMS built-in spatial acoustics engine enabled (unlimited speakers, 16ch FDN hall reverb)");
             } else if (SoundPhysicsCompat.available()) {
@@ -617,6 +612,10 @@ public final class ClientStreams {
         MsClientEvents.onClientLoggingOut(Streams::clearClientTitles);
         MsClientEvents.onPlaySound(ClientStreams::muteVanillaJukeboxSound);
         MsClientEvents.onClientTickPre(() -> {
+            if (!toolsNoticeShown && Minecraft.getInstance().player != null) {
+                toolsNoticeShown = true;
+                Minecraft.getInstance().player.displayClientMessage(Component.translatable("media_systems.tools.notice"), false);
+            }
             GROUPS.forEach((side, group) -> {
                 group.update();
                 if (group.slot.spatialSession == null) {

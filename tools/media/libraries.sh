@@ -109,7 +109,9 @@ cp freetype-VER-2-14-1/docs/FTL.TXT runtime/licenses/freetype.txt
 cp harfbuzz-11.2.1/COPYING runtime/licenses/harfbuzz.txt
 cp fribidi-1.0.16/COPYING runtime/licenses/fribidi.txt
 cp libass-0.17.5/COPYING runtime/licenses/libass.txt
-extra+=(--pkg-config-flags=--static --extra-cflags="-I$dep_prefix/include" --extra-ldflags="-L$dep_prefix/lib")
+dep_cflags="-I$dep_prefix/include"
+if [[ $platform == windows-* ]]; then dep_cflags+=" -DLIBXML_STATIC"; fi
+extra+=(--pkg-config-flags=--static --extra-cflags="$dep_cflags" --extra-ldflags="-L$dep_prefix/lib")
 
 meson setup build-dvdread libdvdread-7.1.1 "${opts[@]}" -Dlibdvdcss=disabled
 ninja -C build-dvdread install

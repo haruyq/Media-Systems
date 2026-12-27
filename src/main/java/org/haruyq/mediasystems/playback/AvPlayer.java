@@ -35,7 +35,7 @@ final class AvPlayer implements NativeAudio.Backend {
     private volatile AvDecoder decoder;
     private boolean resumed;
     private boolean finishing;
-    private long generation;
+    private volatile long generation;
 
     AvPlayer(@Nullable Streams.Video video, double startSeconds) {
         this(video != null, startSeconds, video == null ? 0 : MediaSources.height(video));
@@ -124,7 +124,14 @@ final class AvPlayer implements NativeAudio.Backend {
                     notifyAll();
                 }
                 if (presenter != null) {
-                    presenter.join();
+                    while (presenter.isAlive()) {
+                        try {
+                            presenter.join();
+                        } catch (InterruptedException interrupted) {
+                            presenter.interrupt();
+                            status = NativeAudio.Status.BROKEN;
+                        }
+                    }
                 }
                 synchronized (this) {
                     clearPictures(input);
@@ -147,7 +154,8 @@ final class AvPlayer implements NativeAudio.Backend {
     }
 
     private void decode(AvDecoder input, long position, int bufferMillis) throws IOException, InterruptedException {
-        long ahead = Math.max(AUDIO_LEAD + 150_000, Math.min(2_000_000L, bufferMillis * 1000L));
+        long lead = input.audio ? AUDIO_LEAD : Math.min(AUDIO_LEAD, bufferMillis * 1000L);
+        long ahead = Math.max(lead + 150_000, Math.min(700_000L, bufferMillis * 1000L));
         long previous = -1;
         while (!released && !status.broken()) {
             if (seek >= 0) {
@@ -156,13 +164,13 @@ final class AvPlayer implements NativeAudio.Backend {
                     target = seek;
                     seek = -1;
                     clearPictures(input);
-                    audio.clear();
                     if (frame != null) {
                         frame.lastPicture = 0;
                     }
                     through = target;
                     origin = 0;
                 }
+                audio.clear();
                 if (position != target || previous >= 0) {
                     input.seek(target);
                 }
@@ -182,7 +190,7 @@ final class AvPlayer implements NativeAudio.Backend {
                 long clock = now();
                 if (previous < 0 || Math.abs(pts - previous) > 10_000_000 || clock - (origin + pts) > 750_000) {
                     long base = previous < 0 && Math.abs(pts - position) < 1_000_000 ? position : pts;
-                    origin = clock + AUDIO_LEAD - base;
+                    origin = clock + lead - base;
                     if (previous >= 0) {
                         synchronized (this) {
                             generation++;
@@ -206,7 +214,7 @@ final class AvPlayer implements NativeAudio.Backend {
                         long size = (long) pending.width() * pending.height();
                         long budget = Math.min(96, Math.max(2, MAX_PIXELS / size));
                         if (pictures.isEmpty() || (pixels + size <= MAX_PIXELS && pictures.size() < 96
-                                && due - pictures.getLast().due() >= ahead / budget / 2)) {
+                                && due - pictures.getLast().due() >= ahead / budget - 1_000)) {
                             pictures.addLast(input.picture(due));
                             pixels += size;
                             pending = null;
@@ -251,10 +259,8 @@ final class AvPlayer implements NativeAudio.Backend {
                 }
                 try {
                     var rgba = input.draw(picture, picture.width(), picture.height());
-                    synchronized (this) {
-                        if (!released && seek < 0 && generation == serial) {
-                            frame.put(rgba, picture.width(), picture.height());
-                        }
+                    if (!released && seek < 0 && generation == serial) {
+                        frame.put(rgba, picture.width(), picture.height());
                     }
                 } finally {
                     input.drop(picture);

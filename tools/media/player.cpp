@@ -71,6 +71,7 @@ struct Input {
     int64_t origin = AV_NOPTS_VALUE;
     int64_t stamp = 0;
     const char *initial = nullptr;
+    string userAgent, referrer;
     bool remote = false;
 
     ~Input() {
@@ -91,7 +92,18 @@ struct Input {
             if (!av_stristart(nested, "https://", nullptr) && !av_stristart(nested, "http://", nullptr))
                 return AVERROR(EACCES);
         }
-        return avio_open2(pb, url, flags, &s->interrupt_callback, options);
+        AVDictionary *opts = options ? *options : nullptr;
+        bool network = av_stristart(url, "http", nullptr) || av_strstart(url, "crypto+", nullptr);
+        av_dict_set(&opts, "protocol_whitelist", network ? "http,https,tls,tcp,crypto" : "file", 0);
+        if (network) {
+            if (!in.userAgent.empty()) av_dict_set(&opts, "user_agent", in.userAgent.c_str(), 0);
+            if (!in.referrer.empty()) av_dict_set(&opts, "referer", in.referrer.c_str(), 0);
+            av_dict_set(&opts, "tls_verify", "1", 0);
+        }
+        int status = avio_open2(pb, url, flags, &s->interrupt_callback, &opts);
+        if (options) *options = opts;
+        else av_dict_free(&opts);
+        return status;
     }
 
     void open(Interrupt &interrupt, const char *url, const char *agent, const char *referer, bool manifest,
@@ -101,6 +113,8 @@ struct Input {
         ctx->opaque = this;
         ctx->io_open = openUrl;
         initial = url;
+        if (agent) userAgent = agent;
+        if (referer) referrer = referer;
         bool rtsp = av_stristart(url, "rtsp://", nullptr);
         bool web = av_stristart(url, "https://", nullptr) || av_stristart(url, "http://", nullptr);
         remote = web || manifest;
@@ -115,6 +129,7 @@ struct Input {
         options.set("rw_timeout", "15000000");
         if (web || manifest) {
             options.set("tls_verify", "1");
+            options.set("extension_picky", "0");
             options.set("reconnect", "1");
             options.set("reconnect_on_network_error", "1");
             options.set("reconnect_delay_max", "3");
@@ -132,9 +147,11 @@ struct Input {
         interrupt.begin();
         check(avformat_find_stream_info(ctx, nullptr));
         origin = ctx->start_time;
+        if (origin == AV_NOPTS_VALUE && ctx->duration > 0) origin = 0;
     }
 
     bool seekable() const {
+        if (ctx->ctx_flags & AVFMTCTX_UNSEEKABLE) return false;
         return (ctx->pb && (ctx->pb->seekable & AVIO_SEEKABLE_NORMAL))
                 || !strcmp(ctx->iformat->name, "hls") || !strcmp(ctx->iformat->name, "dash");
     }
@@ -304,7 +321,7 @@ struct Pictures {
     AVFilterContext *source = nullptr, *sink = nullptr;
     AVFrame *filtered = require(av_frame_alloc());
     int width = 0, height = 0, format = -1;
-    string subtitle;
+    std::vector<string> subtitles;
     int rotation = 0;
     SwsContext *scale = nullptr;
     std::vector<uint8_t> pixels;
@@ -322,6 +339,15 @@ struct Pictures {
         return filter;
     }
 
+    static bool captionFile(const char *path) {
+        AVIOContext *io = nullptr;
+        if (avio_open(&io, path, AVIO_FLAG_READ) < 0) return false;
+        const AVInputFormat *type = nullptr;
+        int result = av_probe_input_buffer2(io, &type, path, nullptr, 0, 0);
+        avio_closep(&io);
+        return result >= 0 && type && av_match_name(type->name, "ass,srt,webvtt");
+    }
+
     void configure(AVFrame *frame) {
         avfilter_graph_free(&graph);
         graph = require(avfilter_graph_alloc());
@@ -336,11 +362,11 @@ struct Pictures {
         auto *last = source;
         if (rotation == 1 || rotation == 3) last = append(last, "transpose", rotation == 1 ? "clock" : "cclock");
         if (rotation == 2) last = append(append(last, "hflip"), "vflip");
-        if (!subtitle.empty()) {
+        if (!subtitles.empty()) {
             auto *filter = require(avfilter_graph_alloc_filter(graph, require(avfilter_get_by_name("subtitles")), "captions"));
-            check(av_opt_set(filter, "filename", subtitle.c_str(), AV_OPT_SEARCH_CHILDREN));
+            check(av_opt_set(filter, "filename", subtitles.front().c_str(), AV_OPT_SEARCH_CHILDREN));
             if (avfilter_init_str(filter, nullptr) < 0) {
-                subtitle.clear();
+                subtitles.erase(subtitles.begin());
                 configure(frame);
                 return;
             }
@@ -352,7 +378,7 @@ struct Pictures {
     }
 
     AVFrame *picture(AVFrame *frame, int64_t time) {
-        if (subtitle.empty() && !rotation) return require(av_frame_clone(frame));
+        if (subtitles.empty() && !rotation) return require(av_frame_clone(frame));
         if (!graph || width != frame->width || height != frame->height || format != frame->format) configure(frame);
         frame->pts = time;
         check(av_buffersrc_add_frame_flags(source, frame, AV_BUFFERSRC_FLAG_KEEP_REF));
@@ -430,7 +456,7 @@ struct Player {
     Sound sound;
     int64_t target = 0;
 
-    int open(const char *url, const char *second, const char *subtitle, const char *agent, const char *referer,
+    int open(const char *url, const char *second, const char *const *captions, const char *agent, const char *referer,
              int limit, int flags, int bufferMillis, int64_t *duration) {
         bool scan = flags & 2;
         main.open(interrupt, url, agent, referer, flags & 4, bufferMillis);
@@ -443,7 +469,8 @@ struct Player {
         if (extra.ctx) extra.select(-1, index);
         if (v >= 0) {
             video.open(main, v, scan);
-            if (subtitle && *subtitle) pictures.subtitle = subtitle;
+            for (int i = 0; captions && i < 8 && captions[i]; ++i)
+                if (Pictures::captionFile(captions[i])) pictures.subtitles.emplace_back(captions[i]);
             auto *par = video.stream->codecpar;
             auto *side = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
             if (side && side->size >= 9 * sizeof(int32_t)) {
@@ -532,9 +559,9 @@ EXPORT Player *cms_player_create() {
     } catch (...) { return nullptr; }
 }
 
-EXPORT int cms_player_open(Player *p, const char *url, const char *second, const char *subtitle,
+EXPORT int cms_player_open(Player *p, const char *url, const char *second, const char *const *captions,
                            const char *agent, const char *referer, int height, int flags, int buffer, int64_t *duration) {
-    try { return p->open(url, second, subtitle, agent, referer, height, flags, buffer, duration); }
+    try { return p->open(url, second, captions, agent, referer, height, flags, buffer, duration); }
     catch (...) { return -1; }
 }
 

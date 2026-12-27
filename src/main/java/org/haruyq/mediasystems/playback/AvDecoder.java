@@ -18,7 +18,7 @@ final class AvDecoder implements AutoCloseable {
     private interface Media extends Library {
         Pointer cms_player_create();
 
-        int cms_player_open(Pointer player, String main, String audio, String subtitle, String agent,
+        int cms_player_open(Pointer player, String main, String audio, String[] subtitles, String agent,
                             String referer, int height, int flags, int bufferMillis, long[] duration);
 
         int cms_player_seek(Pointer player, long micros);
@@ -41,6 +41,7 @@ final class AvDecoder implements AutoCloseable {
     private boolean closed;
     boolean seekable;
     boolean video;
+    boolean audio;
     long duration;
 
     AvDecoder() throws IOException {
@@ -52,12 +53,15 @@ final class AvDecoder implements AutoCloseable {
     }
 
     void open(NativeMediaResolver.Prepared source, boolean pictures, boolean scan) throws IOException {
-        URI main = source.uri();
+        URI second = pictures ? source.audio() : null;
+        URI main = !pictures && source.audio() != null ? source.audio() : source.uri();
         boolean manifest = !scan && "file".equalsIgnoreCase(main.getScheme())
-                && main.getPath().toLowerCase(Locale.ROOT).endsWith(".m3u8");
-        String subtitle = source.subtitles().isEmpty() || scan ? null : Path.of(source.subtitles().get(0)).toString();
+                && main.getPath().toLowerCase(Locale.ROOT).matches(".*\\.(m3u8|mpd)");
+        String[] subtitles = !pictures || scan ? null : source.subtitles().stream()
+                .filter(uri -> "file".equalsIgnoreCase(uri.getScheme()) && uri.getAuthority() == null)
+                .map(uri -> Path.of(uri).toString()).toArray(String[]::new);
         int flags = (pictures ? 1 : 0) | (scan ? 2 : 0) | (manifest ? 4 : 0);
-        int result = media.cms_player_open(player, location(main), location(source.audio()), subtitle,
+        int result = media.cms_player_open(player, location(main), location(second), subtitles,
                 source.headers().get("user-agent"), source.headers().get("referer"), source.maxHeight(),
                 flags, source.bufferMillis(), info);
         if (result < 0) {
@@ -66,6 +70,7 @@ final class AvDecoder implements AutoCloseable {
         duration = info[0];
         seekable = (result & 1) != 0;
         video = (result & 2) != 0;
+        audio = (result & 4) != 0;
     }
 
     @Nullable
@@ -135,10 +140,13 @@ final class AvDecoder implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() {
-        if (!closed) {
+    public void close() {
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
             closed = true;
-            media.cms_player_release(player);
         }
+        media.cms_player_release(player);
     }
 }

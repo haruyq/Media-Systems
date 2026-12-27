@@ -2,6 +2,8 @@ package org.haruyq.mediasystems.playback;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -10,6 +12,9 @@ import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntUnaryOperator;
+
+import javax.imageio.ImageIO;
 
 import org.haruyq.mediasystems.stream.Streams;
 
@@ -51,6 +56,45 @@ class AvPlayerTest {
             }
         }, () -> false);
         assertEquals(Pcm.RATE, count.get());
+    }
+
+    @Test
+    void analyzesSeparatePicturesAndAudioOnTheSameTimeline() throws Exception {
+        var image = new BufferedImage(128, 72, BufferedImage.TYPE_INT_RGB);
+        var pixels = new int[128 * 72];
+        java.util.Arrays.fill(pixels, 0xe02020);
+        image.setRGB(0, 0, 128, 72, pixels, 0, 128);
+        var jpeg = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(image, "jpeg", jpeg));
+        Path video = directory.resolve("pictures.mjpeg");
+        try (var output = Files.newOutputStream(video)) {
+            for (int i = 0; i < 25; i++) {
+                jpeg.writeTo(output);
+            }
+        }
+        var media = new NativeMediaResolver.Prepared(video.toUri(), false).audio(clip().uri());
+        var pictures = new AtomicInteger();
+        var samples = new AtomicInteger();
+        CachedDecoder.decode(media, new CachedDecoder.Span(1000), new MediaTap() {
+            @Override
+            public void sound(byte[] pcm, int count, int channels, long pts) {
+                samples.addAndGet(count);
+            }
+
+            @Override
+            public void picture(int width, int height, IntUnaryOperator pixel, long pts) {
+                assertEquals(96, width);
+                assertEquals(54, height);
+                assertTrue((pixel.applyAsInt(0) >> 16) > 200);
+                assertEquals(pictures.getAndIncrement(), pts / 100_000);
+            }
+
+            @Override
+            public void clear() {
+            }
+        }, () -> false);
+        assertEquals(10, pictures.get());
+        assertEquals(Pcm.RATE, samples.get());
     }
 
     @Test

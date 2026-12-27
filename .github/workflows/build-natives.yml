@@ -47,16 +47,18 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libxcb1-dev libsystemd-dev vlc-plugin-base libvlc5
-      - if: runner.os == 'macOS'
+          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libxcb1-dev libsystemd-dev libgnutls28-dev libfontconfig1-dev libva-dev zlib1g-dev
+      - if: runner.os != 'Windows'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
           python3 -m venv "$RUNNER_TEMP/pytools"
           "$RUNNER_TEMP/pytools/bin/pip" install meson ninja
           echo "$RUNNER_TEMP/pytools/bin" >> "$GITHUB_PATH"
-          command -v nasm || brew install nasm
-          command -v pkg-config || brew install pkgconf
+          if [ "$RUNNER_OS" = macOS ]; then
+            command -v nasm || brew install nasm
+            command -v pkg-config || brew install pkgconf
+          fi
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

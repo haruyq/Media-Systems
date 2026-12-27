@@ -7,13 +7,13 @@ import java.util.Arrays;
 /**
  * A source's tone as it plays here (see Tone): its stereo image widened, then one peaking filter per band, each
  * raising or lowering its band, from its low edge to its high edge, by its gain. Bands come as
- * {@code low, high, gain} triples (Hz, Hz, dB), set on the game's thread; VLC's audio thread filters with them.
+ * {@code low, high, gain} triples (Hz, Hz, dB), set on the game's thread; the player's audio thread filters with them.
  */
 final class Equalizer {
     private volatile float[] bands = new float[0];
     /** How wide the stereo image is: 1 as recorded, 0 mono, more than 1 wider. */
     private volatile float width = 1;
-    // VLC's audio thread only: the bands its filters were made for, each filter's coefficients and history per channel.
+    // The player's audio thread only: the bands its filters were made for, each filter's coefficients and history per channel.
     private float[] built = bands;
     private double[][] filters = new double[0][];
     private double[][] history = new double[0][];
@@ -29,7 +29,7 @@ final class Equalizer {
         this.width = width;
     }
 
-    /** Filters VLC's interleaved 16-bit stereo {@code stereo} in place. */
+    /** Filters the player's interleaved 16-bit stereo {@code stereo} in place. */
     void process(byte[] stereo) {
         float[] bands = this.bands;
         if (bands != built) {

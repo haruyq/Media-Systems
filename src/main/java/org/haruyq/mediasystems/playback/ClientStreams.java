@@ -603,13 +603,12 @@ public final class ClientStreams {
             }
         });
         MsClientEvents.onClientSetup(() -> {
-            MsThreads.startDaemon("CMS VLC loader", () -> {
+            MsThreads.startDaemon("CMS media tools", () -> {
                 try {
                     java.nio.file.Files.createDirectories(ClientFiles.DIR.resolve("deps"));
                 } catch (java.io.IOException failed) {
                     LogUtils.getLogger().warn("Could not create media_systems/deps", failed);
                 }
-                Vlc.preload();
             });
             if (SpatialAudioClient.isActive()) {
                 LogUtils.getLogger().info("CMS built-in spatial acoustics engine enabled (unlimited speakers, 16ch FDN hall reverb)");

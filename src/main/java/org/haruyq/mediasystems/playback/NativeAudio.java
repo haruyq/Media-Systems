@@ -49,13 +49,13 @@ public final class NativeAudio {
     private static final long SYNC_TOLERANCE_NANOS = 300_000_000L;
     /** How often a playing video on demand checks how far off where it should be its player is (see Playback#correct). */
     private static final long CHECK_NANOS = 1_000_000_000L;
-    /** Before the first check: VLC takes a moment to get going after it is told to play. */
+    /** Before the first check: the player takes a moment to get going after it is told to play. */
     private static final long START_GRACE_NANOS = 3_000_000_000L;
     /**
      * Drift past this is sought away, at most once per cooldown, as a seek stalls a moment itself. Never made up by
-     * playing faster or slower: VlcAudio puts each sample where VLC's timestamps say, which off normal speed no longer
+     * playing faster or slower: PlaybackAudio puts each sample where the player's timestamps say, which off normal speed no longer
      * match the samples, so it dropped and repeated bits of every read and the sound went harsh. Only past a stall
-     * (a download falling behind), well above how far VLC's time and what is heard differ anyway.
+     * (a download falling behind), well above how far the player's time and what is heard differ anyway.
      * ponytail: a connection that stalls longer than that on every seek keeps seeking every cooldown; back off if
      * that is ever seen.
      */
@@ -65,7 +65,7 @@ public final class NativeAudio {
      * loading stall must not leave one seconds behind.
      */
     private static final Hold DISC_HOLD = new Hold(1000, 3_000_000_000L);
-    /** The last moments of a track aren't checked: VLC's time stops at its end. */
+    /** The last moments of a track aren't checked: the player's time stops at its end. */
     private static final long END_MARGIN_MILLIS = 2000;
     /** The playbacks on a native player here, oldest first; guarded by itself. */
     private static final List<Playback> PLAYBACKS = new ArrayList<>();
@@ -184,7 +184,7 @@ public final class NativeAudio {
 
     /**
      * Joins the player of the same playback of {@code spec} (see PlaybackId#same) on this client if there is one, else
-     * opens one from {@code players} (VLC's, or a test's stand-in).
+     * opens one from {@code players}.
      */
     static AudioStream open(Supplier<Backend> players, StreamSpec spec, long requestedAt, BooleanSupplier cancelled,
                             @Nullable CompletableFuture<Go> go) throws IOException {
@@ -314,7 +314,7 @@ public final class NativeAudio {
         static final Status BROKEN = new Status(false, false, false, false, true);
     }
 
-    /** VLC's network MediaType.STREAM includes ordinary HTTP VOD, so it cannot identify a live broadcast. */
+    /** A network input may be finite VOD, so its scheme alone cannot identify a live broadcast. */
     static boolean classifyLive(boolean assumedLive, boolean ready, long duration, boolean seekable) {
         return assumedLive || !(ready && duration > 0 && seekable);
     }
@@ -326,7 +326,7 @@ public final class NativeAudio {
         Owned stream = null;
         try {
             checkCancelled(cancelled);
-            // Install the callback before starting: VLC never briefly plays on the PC's default audio device.
+            // Attach before starting so no initial samples are lost.
             stream = new Owned(shared, owner.tap(spec.channel()));
             shared.tapped();
             owner.start(source, shared.disc == null ? null : shared.disc.seconds());
@@ -350,8 +350,7 @@ public final class NativeAudio {
             checkCancelled(cancelled);
             spec.started().accept(owner.seconds());
             boolean vod = !state.live() && state.seekable();
-            // start-paused lets VLC play a few frames before it pauses: back to the top while it waits, or whoever
-            // loads it first starts that far in.
+            // Keep the first listener at the beginning while the others finish loading.
             if (vod && startSeconds == 0 && go != null && !go.isDone()) {
                 owner.seek(0);
             }

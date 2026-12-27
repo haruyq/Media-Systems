@@ -70,11 +70,10 @@ class DiscIntegrationTest {
             String reduced = probe(low);
             assertTrue(reduced.contains("480") && reduced.contains("30/1")
                     || reduced.contains("360") && reduced.contains("24/1"), reduced);
-            String vlc = System.getenv("CMS_DISC_VLC_DIR");
-            if (vlc != null) {
+            if ("1".equals(System.getenv("CMS_NATIVE_TEST"))) {
                 host.prepare(8);
                 viewer.prepare(8);
-                DiscPlaybackProbe.play(vlc, local, remote);
+                DiscPlaybackProbe.play(local, remote);
             }
             assertTrue(peers[1].received() > first.length);
             viewer.close();

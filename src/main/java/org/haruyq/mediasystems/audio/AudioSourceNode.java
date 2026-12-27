@@ -52,7 +52,7 @@ public final class AudioSourceNode {
     long lastPreparedBlock = Long.MIN_VALUE;
     private volatile long lastBlockEndFrame = Long.MIN_VALUE;
 
-    // Lock-free SPSC incoming FIFO for push-based streams (VlcAudio / NativeAudio / PcmStream / LiveFeeds)
+    // Lock-free SPSC incoming FIFO for push-based streams (PlaybackAudio / NativeAudio / PcmStream / LiveFeeds)
     private static final int FIFO_SIZE = 1 << 16; // 65,536 frames (~1.36 s)
     private static final int FIFO_MASK = FIFO_SIZE - 1;
     private final float[] fifoL;
@@ -87,7 +87,7 @@ public final class AudioSourceNode {
         }
     }
 
-    /** Creates a push-based stream node (for VLC/NativeAudio/API/LiveFeeds decoders). */
+    /** Creates a push-based stream node (for the player/NativeAudio/API/LiveFeeds decoders). */
     public static AudioSourceNode pushStream(boolean hasVideo) {
         AudioSourceNode node = new AudioSourceNode(Mode.PUSH_STREAM, null, null, 2, false);
         node.hasVideoFlag.set(hasVideo);

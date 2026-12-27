@@ -14,9 +14,7 @@ import org.haruyq.mediasystems.stream.Streams;
 
 import org.junit.jupiter.api.Test;
 
-import com.sun.jna.Memory;
-
-class VlcAudioTest {
+class PlaybackAudioTest {
     private static final int RATE = 48_000;
     private static final long START = 10_000_000;
     private static final int BLOCK = 240;
@@ -25,36 +23,33 @@ class VlcAudioTest {
     private int fed;
 
     @Test
-    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "CMS_NATIVE_TEST", matches = "1")
-    void bundledPlayerLoadsItsPlugins() {
-        assertNull(Vlc.missing());
-        assertNotNull(Vlc.INSTANCE);
-        assertTrue(Vlc.LIB.libvlc_get_version().startsWith("3."));
+    void decodedSamplesKeepStandbyEligibleWithoutAudioTapsOrLightingDemand() {
+        PlaybackAudio audio = new PlaybackAudio(new MediaTaps(() -> 0));
+        assertEquals(0, audio.lastSamples);
+        audio.play(new byte[4], 1, START);
+        assertTrue(audio.lastSamples != 0);
+        audio.flush();
+        assertEquals(0, audio.lastSamples);
+        audio.play(new byte[4], 0, START);
+        assertEquals(0, audio.lastSamples);
     }
 
     @Test
-    void callbacksKeepStandbyEligibleWithoutAudioTapsOrLightingDemand() {
-        VlcPlayer player = new VlcPlayer(null, 0);
-        assertFalse(player.recentMedia(System.nanoTime()));
-        try (Memory sample = new Memory(4)) {
-            player.audio.play.invoke(null, sample, 1, START);
-            long last = player.audio.lastSamples;
-            assertTrue(player.recentMedia(last));
-            assertTrue(player.recentMedia(last + 1_999_999_999L));
-            assertFalse(player.recentMedia(last + 2_000_000_000L));
-            player.audio.flush.invoke(null, START);
-            assertFalse(player.recentMedia(last));
-            player.audio.play.invoke(null, sample, 0, START);
-            assertEquals(0, player.audio.lastSamples);
-            player.audio.play.invoke(null, sample, 1, START);
-            player.release();
-            player.audio.play.invoke(null, sample, 1, START);
-            assertFalse(player.recentMedia(player.audio.lastSamples));
-        }
+    void clearingDiscardsQueuedSamplesAndRestartsTheirTimeline() {
+        PlaybackAudio audio = new PlaybackAudio(new MediaTaps(() -> 0));
+        PlaybackAudio.Stream stream = (PlaybackAudio.Stream) audio.open(Streams.Channel.LEFT);
+        audio.offer(new byte[] {1, 0, 1, 0}, 1, START);
+        assertFalse(PlaybackAudio.drained(stream));
+        audio.clear();
+        assertTrue(PlaybackAudio.drained(stream));
+        audio.offer(new byte[] {2, 0, 2, 0}, 1, START + 1_000_000);
+        ByteBuffer out = ByteBuffer.allocateDirect(2);
+        stream.fill(out, START + 1_000_000, true);
+        assertEquals(2, out.order(ByteOrder.LITTLE_ENDIAN).getShort(0));
     }
 
-    /** VLC's blocks up to {@code until} (µs); sample n's left value is n + 1, each block timed a hair off. */
-    private void feedUntil(VlcAudio audio, long until) {
+    /** The decoder's blocks up to {@code until} (µs); sample n's left value is n + 1, each block timed a hair off. */
+    private void feedUntil(PlaybackAudio audio, long until) {
         while (START + (long) fed * 1_000_000 / RATE < until) {
             byte[] stereo = new byte[BLOCK * 4];
             for (int i = 0; i < BLOCK; i++) {
@@ -71,7 +66,7 @@ class VlcAudioTest {
     }
 
     /** What {@code stream} plays from {@code at} on, by sample number since START (silence left out). */
-    private static void read(VlcAudio.Stream stream, long at, Map<Long, Integer> heard) {
+    private static void read(PlaybackAudio.Stream stream, long at, Map<Long, Integer> heard) {
         ByteBuffer out = ByteBuffer.allocateDirect(RATE * 2 / 10);
         stream.fill(out, at, true);
         out.position(0);
@@ -87,15 +82,15 @@ class VlcAudioTest {
 
     @Test
     void streamsPlayEachSampleTogetherWhateverHappenedToThemBefore() {
-        VlcAudio audio = new VlcAudio(new MediaTaps(() -> 0));
-        VlcAudio.Stream a = (VlcAudio.Stream) audio.open(Streams.Channel.LEFT);
-        VlcAudio.Stream b = (VlcAudio.Stream) audio.open(Streams.Channel.LEFT);
+        PlaybackAudio audio = new PlaybackAudio(new MediaTaps(() -> 0));
+        PlaybackAudio.Stream a = (PlaybackAudio.Stream) audio.open(Streams.Channel.LEFT);
+        PlaybackAudio.Stream b = (PlaybackAudio.Stream) audio.open(Streams.Channel.LEFT);
         Map<Long, Integer> heardA = new HashMap<>();
         Map<Long, Integer> heardB = new HashMap<>();
         for (int k = 0; k < 40; k++) {
             long atA = START + k * 100_000L;
             long atB = atA + 37_000; // the engine reads each stream at its own moment
-            // Once, VLC is a moment behind: b's read runs 5 ms past what it has, and pads that with silence.
+            // Once, the decoder is a moment behind: b's read runs 5 ms past what it has, and pads that with silence.
             feedUntil(audio, k == 15 ? atB + 95_000 : atA + 300_000);
             read(a, atA, heardA);
             read(b, atB, heardB);
@@ -114,8 +109,8 @@ class VlcAudioTest {
 
     @Test
     void timestampsAHairOffStillPlayAsOneRun() {
-        VlcAudio audio = new VlcAudio(new MediaTaps(() -> 0));
-        VlcAudio.Stream stream = (VlcAudio.Stream) audio.open(Streams.Channel.LEFT);
+        PlaybackAudio audio = new PlaybackAudio(new MediaTaps(() -> 0));
+        PlaybackAudio.Stream stream = (PlaybackAudio.Stream) audio.open(Streams.Channel.LEFT);
         Map<Long, Integer> heard = new HashMap<>();
         feedUntil(audio, START + 1_000_000);
         for (int k = 0; k < 5; k++) {
@@ -128,14 +123,14 @@ class VlcAudioTest {
 
     @Test
     void clockDriftNeverPlaysASilentSample() {
-        clockDrift(100_005); // OpenAL's clock 50 ppm fast against VLC's: a sample is skipped now and then
+        clockDrift(100_005); // OpenAL's clock 50 ppm fast against the decoder's: a sample is skipped now and then
         clockDrift(99_995); // 50 ppm slow: a sample is held now and then
     }
 
     private void clockDrift(long readEvery) {
         fed = 0;
-        VlcAudio audio = new VlcAudio(new MediaTaps(() -> 0));
-        VlcAudio.Stream stream = (VlcAudio.Stream) audio.open(Streams.Channel.LEFT);
+        PlaybackAudio audio = new PlaybackAudio(new MediaTaps(() -> 0));
+        PlaybackAudio.Stream stream = (PlaybackAudio.Stream) audio.open(Streams.Channel.LEFT);
         feedUntil(audio, START + 5_000_000);
         int previous = 0;
         for (int k = 0; k < 40; k++) {
@@ -156,14 +151,14 @@ class VlcAudioTest {
 
     @Test
     void eightSpeakersRebuildTheirBuffersAtTheCurrentVideoTimeAfterABriefPause() {
-        VlcAudio audio = new VlcAudio(new MediaTaps(() -> 0));
-        List<VlcAudio.Stream> streams = new ArrayList<>();
+        PlaybackAudio audio = new PlaybackAudio(new MediaTaps(() -> 0));
+        List<PlaybackAudio.Stream> streams = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
-            streams.add((VlcAudio.Stream) audio.open(i < 4 ? Streams.Channel.LEFT : Streams.Channel.RIGHT));
+            streams.add((PlaybackAudio.Stream) audio.open(i < 4 ? Streams.Channel.LEFT : Streams.Channel.RIGHT));
         }
         feedUntil(audio, START + 1_000_000);
         for (int i = 0; i < streams.size(); i++) {
-            VlcAudio.Stream stream = streams.get(i);
+            PlaybackAudio.Stream stream = streams.get(i);
             for (int k = 0; k < 4; k++) {
                 read(stream, START + k * 100_000L + i * 3_000L, new HashMap<>());
             }
@@ -171,9 +166,9 @@ class VlcAudioTest {
         // Fresh taps give the reference audio; the existing taps have already handed these samples to OpenAL.
         fed = 0;
         wobble.setSeed(1);
-        VlcAudio reference = new VlcAudio(new MediaTaps(() -> 0));
-        VlcAudio.Stream left = (VlcAudio.Stream) reference.open(Streams.Channel.LEFT);
-        VlcAudio.Stream right = (VlcAudio.Stream) reference.open(Streams.Channel.RIGHT);
+        PlaybackAudio reference = new PlaybackAudio(new MediaTaps(() -> 0));
+        PlaybackAudio.Stream left = (PlaybackAudio.Stream) reference.open(Streams.Channel.LEFT);
+        PlaybackAudio.Stream right = (PlaybackAudio.Stream) reference.open(Streams.Channel.RIGHT);
         feedUntil(reference, START + 1_000_000);
         Map<Long, Integer> expectedLeft = new HashMap<>();
         Map<Long, Integer> expectedRight = new HashMap<>();
@@ -182,7 +177,7 @@ class VlcAudioTest {
         assertEquals(RATE / 10, expectedLeft.size());
         assertEquals(RATE / 10, expectedRight.size());
         for (int i = 0; i < streams.size(); i++) {
-            VlcAudio.Stream stream = streams.get(i);
+            PlaybackAudio.Stream stream = streams.get(i);
             stream.attach(i + 1, 1_000_000_000L);
             Map<Long, Integer> heard = new HashMap<>();
             read(stream, START + 250_000, heard);
@@ -192,8 +187,8 @@ class VlcAudioTest {
 
     @Test
     void flushingAlsoDiscardsAudioKeptForResuming() {
-        VlcAudio audio = new VlcAudio(new MediaTaps(() -> 0));
-        VlcAudio.Stream stream = (VlcAudio.Stream) audio.open(Streams.Channel.LEFT);
+        PlaybackAudio audio = new PlaybackAudio(new MediaTaps(() -> 0));
+        PlaybackAudio.Stream stream = (PlaybackAudio.Stream) audio.open(Streams.Channel.LEFT);
         feedUntil(audio, START + 500_000);
         read(stream, START, new HashMap<>());
         stream.clear();
@@ -201,17 +196,17 @@ class VlcAudioTest {
         Map<Long, Integer> heard = new HashMap<>();
         read(stream, START, heard);
         assertTrue(heard.isEmpty());
-        assertTrue(VlcAudio.drained(stream));
+        assertTrue(PlaybackAudio.drained(stream));
     }
 
     @Test
     void aTapIsDrainedOnlyOnceItHasNothingQueued() {
-        VlcAudio audio = new VlcAudio(new MediaTaps(() -> 0));
-        VlcAudio.Stream tap = (VlcAudio.Stream) audio.open(Streams.Channel.LEFT);
-        assertTrue(VlcAudio.drained(tap));
+        PlaybackAudio audio = new PlaybackAudio(new MediaTaps(() -> 0));
+        PlaybackAudio.Stream tap = (PlaybackAudio.Stream) audio.open(Streams.Channel.LEFT);
+        assertTrue(PlaybackAudio.drained(tap));
         tap.offer(new byte[] {1, 0, 1, 0}, 0);
-        assertFalse(VlcAudio.drained(tap));
+        assertFalse(PlaybackAudio.drained(tap));
         tap.clear();
-        assertTrue(VlcAudio.drained(tap));
+        assertTrue(PlaybackAudio.drained(tap));
     }
 }

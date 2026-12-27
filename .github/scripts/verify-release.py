@@ -32,13 +32,13 @@ def shared_library(file, name, system, arch):
 
 
 def verify_media(jar):
-    for system, prefix, suffix, vlc in (("windows", "", ".dll", "libvlc.dll"),
-                                        ("linux", "lib", ".so", "libvlc.so.5"),
-                                        ("macos", "lib", ".dylib", "lib/libvlc.dylib")):
+    for system, prefix, suffix in (("windows", "", ".dll"),
+                                  ("linux", "lib", ".so"),
+                                  ("macos", "lib", ".dylib")):
         for arch in ("x86_64", "aarch64"):
             root = f"media_systems/natives/{system}-{arch}/"
             for group, required in (("audio", f"{prefix}cms-screen-audio{suffix}"),
-                                    ("ffmpeg", f"{prefix}cms-media{suffix}"), ("vlc", vlc)):
+                                    ("ffmpeg", f"{prefix}cms-media{suffix}")):
                 base = root + group + "/"
                 entries = set()
                 for line in jar.read(base + "SHA256SUMS").decode().splitlines():
@@ -55,8 +55,6 @@ def verify_media(jar):
                 packaged = {n[len(base):] for n in jar.namelist() if n.startswith(base) and not n.endswith("/")}
                 if required not in entries or entries | {"SHA256SUMS"} != packaged:
                     raise SystemExit(f"Incomplete library set: {base}")
-                if group == "vlc" and not any("_plugin." in name for name in entries):
-                    raise SystemExit(f"VLC plugins missing: {base}")
                 if group == "ffmpeg":
                     for lib in ("avformat", "avfilter", "avcodec", "avutil", "swscale", "swresample"):
                         if not any(name.startswith(prefix + lib) for name in entries):
@@ -74,6 +72,8 @@ def check(archive, label):
             location = f"{label}!{entry.filename}"
             with jar.open(entry) as file:
                 magic = file.read(4)
+            if "/vlc/" in name or "libvlc" in name:
+                raise SystemExit(f"Unexpected VLC library in {location}")
             if (name.endswith((".exe", ".bat", ".cmd", ".com", ".msi", ".ps1", ".vbs", ".sh"))
                     or name.startswith("media_systems/screen-audio/")
                     or magic.startswith(b"MZ") and not name.endswith(".dll")

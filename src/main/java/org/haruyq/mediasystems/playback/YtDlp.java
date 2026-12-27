@@ -23,26 +23,19 @@ import org.haruyq.mediasystems.stream.Streams;
 
 import org.jetbrains.annotations.Nullable;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-/**
- * Resolves a page using the local yt-dlp installation. Only formats with plain URLs are picked, never SABR-only
- * ones (yt-dlp has no URL for those). HLS comes first: VLC plays its master playlist and seeks in it. YouTube's DASH files can't stand in for
- * it: those of some clients (TV) answer a Range header with 403, and VLC 3 crashes seeking a DASH manifest that
- * puts the byte range in each segment's URL instead. Separate MP4 video and audio of other sites play as a local
- * DASH manifest, which VLC can seek in (see NativeMediaResolver).
- */
+/** Resolves origin media through the local yt-dlp installation, preferring HLS when available. */
 public final class YtDlp {
     /**
-     * HLS, else plain HTTPS MP4 video with M4A audio (local DASH), else a single HTTPS file, else whatever there is;
+     * HLS, else plain HTTPS MP4 video with M4A audio, else a single HTTPS file, else whatever there is;
      * {@code %s} is the height cap. yt-dlp leaves out formats it has no URL for, which SABR-only ones are.
      */
     private static final String FORMAT = "bv*%1$s[protocol^=m3u8]+ba[protocol^=m3u8]/b%1$s[protocol^=m3u8]"
             + "/%2$s+%3$s/%4$s/bv*%1$s+ba/b%1$s/b";
-    /** Video and audio apart that VLC plays together as a local DASH manifest (see prepare); {@code %s} is the height cap. */
+    /** Separate video and audio files played on one timeline (see prepare); {@code %s} is the height cap. */
     static final String SEPARATE_VIDEO = "bv*%s[ext=mp4][protocol=https]";
     static final String SEPARATE_AUDIO = "ba[ext=m4a][protocol=https]";
     /** One plain HTTPS file with both; {@code %s} is the height cap. */
@@ -138,7 +131,7 @@ public final class YtDlp {
         Streams.foundTitle(page.toString(), title == null || !title.isJsonPrimitive() ? null : title.getAsString(), duration);
     }
 
-    /** What VLC opens for the one format yt-dlp's {@code -J} output picked as a page's audio: that format itself. */
+    /** What the player opens for the one format yt-dlp's {@code -J} output picked as a page's audio: that format itself. */
     static NativeMediaResolver.Prepared audio(JsonObject info) {
         boolean live = info.has("is_live") && !info.get("is_live").isJsonNull() && info.get("is_live").getAsBoolean();
         double duration = live || !info.has("duration") || info.get("duration").isJsonNull() ? 0
@@ -146,8 +139,8 @@ public final class YtDlp {
         JsonObject track = track(info, "audio");
         Map<String, String> download = !live && protocol(info).equals("https")
                 ? NativeMedia.httpHeaders(List.of(track)) : null;
-        return NativeMediaResolver.Prepared.of(NativeMedia.origin(track), live, download, duration,
-                NativeMedia.httpOptions(List.of(track)));
+        return NativeMediaResolver.Prepared.of(NativeMedia.origin(track), live, download, Double.isFinite(duration) && duration > 0 ? duration : 0,
+                NativeMedia.httpHeaders(List.of(track)));
     }
 
     /**
@@ -273,7 +266,7 @@ public final class YtDlp {
     }
 
     /**
-     * What VLC opens for yt-dlp's {@code -J} output (see the class comment); a master playlist plays no variant taller
+     * What the player opens for yt-dlp's {@code -J} output (see the class comment); a master playlist plays no variant taller
      * than {@code maxHeight} (0 for any).
      */
     static NativeMediaResolver.Prepared prepare(JsonObject info, int maxHeight) throws IOException, InterruptedException {
@@ -290,38 +283,26 @@ public final class YtDlp {
                 .findFirst().orElse(parts.get(0));
         JsonObject audio = parts.size() > 1 ? parts.stream().filter(part -> part != video).findFirst().orElseThrow()
                 : null;
-        if (audio != null && !live && protocol(video).equals("https") && protocol(audio).equals("https")
-                && "mp4".equals(NativeMedia.text(video, "ext", "")) && "m4a".equals(NativeMedia.text(audio, "ext", ""))) {
-            JsonObject response = new JsonObject();
-            response.addProperty("mode", "native");
-            response.add("video", track(video, "video"));
-            JsonArray audios = new JsonArray();
-            audios.add(track(audio, "audio"));
-            response.add("audio", audios);
-            response.add("duration", info.get("duration"));
-            NativeMediaResolver.Prepared dash = NativeMediaResolver.prepare(response, false);
-            return new NativeMediaResolver.Prepared(dash.uri(), false, null, duration, dash.options());
-        }
         List<JsonObject> tracks = new ArrayList<>(List.of(track(video, "video")));
         if (audio != null) {
             tracks.add(track(audio, "audio"));
         }
-        List<String> options = new ArrayList<>(NativeMedia.httpOptions(tracks));
+        Map<String, String> headers = NativeMedia.httpHeaders(tracks);
         URI media;
         if (protocol(video).startsWith("m3u8")) {
-            // The master playlist has every variant, audio too; VLC picks the best (adaptive-logic, see Prepared)
-            // up to the cap, and seeks in it.
-            media = URI.create(NativeMedia.text(video, "manifest_url", NativeMedia.text(video, "url", "")));
-            if (maxHeight > 0) {
-                options.add(":adaptive-maxheight=" + maxHeight);
-            }
+            media = NativeMedia.origin(trackFromUrl(video, NativeMedia.text(video, "manifest_url", NativeMedia.text(video, "url", ""))));
         } else {
             media = NativeMedia.origin(tracks.get(0));
-            if (audio != null) {
-                options.add(":input-slave=" + NativeMedia.origin(tracks.get(1)).toASCIIString());
-            }
         }
-        return NativeMediaResolver.Prepared.of(media, live, null, duration, options);
+        return NativeMediaResolver.Prepared.of(media, live, null,
+                Double.isFinite(duration) && duration > 0 ? duration : 0, headers).height(maxHeight)
+                .audio(!protocol(video).startsWith("m3u8") && audio != null ? NativeMedia.origin(tracks.get(1)) : null);
+    }
+
+    private static JsonObject trackFromUrl(JsonObject format, String url) {
+        JsonObject result = track(format, "video");
+        result.addProperty("url", url);
+        return result;
     }
 
     private static String protocol(JsonObject format) {
@@ -330,7 +311,7 @@ public final class YtDlp {
 
     /**
      * A track in the API's shape (see CMS-API's /resolve), which NativeMediaResolver plays; only the origin headers
-     * VLC can send (User-Agent, Referer) are kept.
+     * requests may forward (User-Agent, Referer) are kept.
      */
     private static JsonObject track(JsonObject format, String kind) {
         JsonObject track = new JsonObject();

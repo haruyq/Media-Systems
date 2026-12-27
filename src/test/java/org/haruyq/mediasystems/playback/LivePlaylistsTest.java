@@ -45,7 +45,7 @@ class LivePlaylistsTest {
         assertFalse(held.contains("s103.ts"));
         assertFalse(held.contains("s104.ts"));
         assertEquals(3, held.lines().filter(l -> l.startsWith("#EXTINF")).count());
-        assertTrue(held.contains("URI=\"https://cdn.test/live/key/2\""), "VLC fetches keys from the origin");
+        assertTrue(held.contains("URI=\"https://cdn.test/live/key/2\""), "The player fetches keys from the origin");
     }
 
     @Test
@@ -76,13 +76,12 @@ class LivePlaylistsTest {
         origin.start();
         try {
             String base = "http://127.0.0.1:" + origin.getAddress().getPort();
-            // VLC reports a live playlist as a seekable video as long as its segments: only this says it is live.
             assertTrue(MediaSources.web(URI.create(base + "/radio/live.m3u8"), false, 0).live(), "a master");
             assertTrue(MediaSources.web(URI.create(base + "/radio/aac_hifi.m3u8"), false, 0).live(), "a media playlist");
             assertFalse(MediaSources.web(URI.create(base + "/film/vod.m3u8"), false, 0).live(), "a finished one");
             assertFalse(MediaSources.web(URI.create(base + "/film/media.m3u8"), false, 0).live());
             assertFalse(MediaSources.web(URI.create(base + "/page/not-a-playlist.m3u8"), false, 0).live());
-            assertFalse(MediaSources.web(URI.create(base + "/gone.m3u8"), false, 0).live(), "VLC is left to tell");
+            assertFalse(MediaSources.web(URI.create(base + "/gone.m3u8"), false, 0).live(), "The player is left to tell");
             assertFalse(MediaSources.web(URI.create(base + "/radio/radio.mp3"), false, 0).live(), "no playlist is asked for");
         } finally {
             origin.stop(0);
@@ -90,7 +89,7 @@ class LivePlaylistsTest {
     }
 
     @Test
-    void masterPointsVlcAtTheHeldBackPlaylistFetchedWithTheOriginsHeaders() throws Exception {
+    void masterPointsAtTheHeldBackPlaylistFetchedWithTheOriginsHeaders() throws Exception {
         HttpServer origin = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         origin.createContext("/live/variant.m3u8", exchange -> {
             boolean referred = "https://tver.jp/live/tbs".equals(exchange.getRequestHeaders().getFirst("Referer"));

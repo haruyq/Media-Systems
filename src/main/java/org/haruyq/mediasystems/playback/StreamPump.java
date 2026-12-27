@@ -11,7 +11,7 @@ import com.mojang.blaze3d.audio.Channel;
 /**
  * Refills the OpenAL buffers of CMS's streams on the sound thread every {@link #PERIOD_MILLIS}. Vanilla refills
  * them once per client tick, and ticks run in the render loop, so at low FPS a frame longer than what a stream keeps
- * queued (about 0.4 s of a native player's, see VlcAudio) ran its source dry: the sound crackled as the engine dropped
+ * queued (about 0.4 s of a native player's, see PlaybackAudio) ran its source dry: the sound crackled as the engine dropped
  * and restarted it.
  */
 public final class StreamPump {

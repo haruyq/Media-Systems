@@ -1,6 +1,6 @@
 ## Optional client tools
 
-This 2.0.0 build bundles libVLC 3, FFmpeg libraries, screen and DJ audio capture, and WebRTC for Windows, Linux and macOS on x64 and ARM64. Replace the previous 2.0.0 JAR on clients and servers. Dedicated servers need no additional tools.
+This 2.0.0 build bundles FFmpeg playback and capture libraries, screen and DJ audio capture, and WebRTC for Windows, Linux and macOS on x64 and ARM64. Replace the previous 2.0.0 JAR on clients and servers. Dedicated servers need no additional tools.
 
 - **Video pages** use [official yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) to resolve media links. Some sites also require [Deno](https://deno.com/) to run JavaScript. Download the current official versions manually at your own risk. The mod does not install or update programs. Browser cookies, third-party plugins and remote code components are disabled.
 - Put the extracted programs in your Minecraft instance’s `media_systems/deps` folder. Use `yt-dlp.exe` and `deno.exe` on Windows, or `yt-dlp` and `deno` with execute permission on Linux and macOS. The official platform-specific yt-dlp filenames are also recognized. The mod checks absolute overrides in `config/cms-client.toml` (`ytDlpPath` and `denoPath`), then this folder, then PATH.
@@ -10,7 +10,7 @@ This 2.0.0 build bundles libVLC 3, FFmpeg libraries, screen and DJ audio capture
 
 ## クライアントの外部ツール
 
-以前の 2.0.0 の JAR はクライアントとサーバーの両方で入れ替えてください。Windows・Linux・macOS の x64／ARM64 用に、VLC・FFmpeg・画面共有と DJ の音声キャプチャ・WebRTC のライブラリを同梱しています。専用サーバーへの追加導入は不要です。
+以前の 2.0.0 の JAR はクライアントとサーバーの両方で入れ替えてください。Windows・Linux・macOS の x64／ARM64 用に、FFmpeg・画面共有と DJ の音声キャプチャ・WebRTC のライブラリを同梱しています。専用サーバーへの追加導入は不要です。
 
 - 動画サイトの URL の解決には公式の yt-dlp、一部サイトの JavaScript の実行には Deno が必要です。上記の公式配布元から自己責任で手動導入してください。自動取得・更新やブラウザーの Cookie の読み取りは行いません。
 - Minecraft の実行フォルダ内の `media_systems/deps` に、展開した `yt-dlp.exe` と `deno.exe` を置いてください。Linux・macOS では `yt-dlp` と `deno` に実行権限を付けてください。yt-dlp は公式の OS 別ファイル名でも認識します。`config/cms-client.toml` の `ytDlpPath`・`denoPath` で指定した絶対パス、このフォルダ、PATH の順に探します。

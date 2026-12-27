@@ -128,13 +128,14 @@ def stageMedia = rootProject.tasks.findByName('stageMedia') ?: rootProject.tasks
 tasks.named('processResources', ProcessResources).configure {
     if (mediaRun.isPresent()) dependsOn stageMedia
     from(mediaNatives) {
+        exclude '**/vlc/**'
         into 'media_systems/natives'
     }
 }
 tasks.named('jar').configure {
     doFirst {
         webrtcHashes.keySet().findAll { !it.endsWith('aarch32') }.each { platform ->
-            ['audio', 'ffmpeg', 'vlc'].each { group ->
+            ['audio', 'ffmpeg'].each { group ->
                 if (!mediaNatives.get().file("$platform/$group/SHA256SUMS").asFile.isFile()) {
                     throw new GradleException("Missing $platform $group. Run Build media libraries, then build with -PmediaRun=<run ID>.")
                 }

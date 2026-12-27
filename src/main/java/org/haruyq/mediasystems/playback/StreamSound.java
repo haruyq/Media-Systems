@@ -257,13 +257,9 @@ public final class StreamSound extends AbstractTickableSoundInstance implements 
 
     private AudioStream openNatively() {
         try {
-            String missing = Vlc.missing();
-            if (missing != null) {
-                throw new IOException(missing);
-            }
             boolean screen = MediaKind.of(spec.track()) == MediaKind.SCREEN;
             AudioStream opened = NativeAudio.play(() -> screen ? new ScreenPlayer(spec.video())
-                            : new VlcPlayer(spec.video(), spec.startSeconds()),
+                            : new AvPlayer(spec.video(), spec.startSeconds()),
                     spec, requestedAt, () -> released, go);
             direct = opened;
             if (released) {

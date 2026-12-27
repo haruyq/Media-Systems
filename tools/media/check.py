@@ -3,17 +3,17 @@ import ctypes as c
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 platform = sys.argv[1]
-root = Path("build/media-natives", platform).resolve()
+root = Path(os.environ.get("MEDIA_NATIVES_DIR", "build/media-natives"), platform).resolve()
 if platform.startswith("windows"):
-    prefix, suffix, player = "", ".dll", "libvlc.dll"
+    prefix, suffix = "", ".dll"
+    search = os.add_dll_directory(str(root / "ffmpeg"))
 elif platform.startswith("macos"):
-    prefix, suffix, player = "lib", ".dylib", "lib/libvlc.dylib"
-    core = c.CDLL(str(root / "vlc/lib/libvlccore.dylib"), mode=c.RTLD_GLOBAL)
-    os.environ["VLC_PLUGIN_PATH"] = str(root / "vlc/plugins")
+    prefix, suffix = "lib", ".dylib"
 else:
-    prefix, suffix, player = "lib", ".so", "libvlc.so.5"
+    prefix, suffix = "lib", ".so"
 
 audio = c.CDLL(str(root / "audio" / (prefix + "cms-screen-audio" + suffix)))
 assert audio.cms_audio
@@ -39,12 +39,46 @@ if media.cms_disc(1, b"", -1, samples, len(samples), b"ac3", 0, 0, 0, 0, -1, 0, 
                   receive, error, len(error)):
     raise RuntimeError(error.value)
 assert len(ts) > 20000 and len(ts) % 188 == 0 and set(ts[::188]) == {0x47}
-vlc = c.CDLL(str(root / "vlc" / player))
-vlc.libvlc_get_version.restype = c.c_char_p
-print(platform, vlc.libvlc_get_version(), len(ts), "bytes")
-assert vlc.libvlc_get_version().startswith(b"3.")
-vlc.libvlc_new.restype = c.c_void_p
-args = (c.c_char_p * 2)(b"--no-plugins-cache", b"--quiet")
-instance = vlc.libvlc_new(2, args)
-assert instance
-vlc.libvlc_release(c.c_void_p(instance))
+formats = c.CDLL(str(next((root / "ffmpeg").glob(prefix + "avformat*" + suffix + "*"))))
+formats.av_find_input_format.argtypes = [c.c_char_p]
+formats.av_find_input_format.restype = c.c_void_p
+for name in (b"mov", b"matroska", b"hls", b"dash", b"rtsp", b"ogg", b"flac", b"wav", b"mp3"):
+    assert formats.av_find_input_format(name), name
+formats.avio_enum_protocols.argtypes = [c.POINTER(c.c_void_p), c.c_int]
+formats.avio_enum_protocols.restype = c.c_char_p
+protocols = set()
+state = c.c_void_p()
+while protocol := formats.avio_enum_protocols(c.byref(state), 0):
+    protocols.add(protocol)
+assert {b"http", b"https", b"file", b"tcp"} <= protocols, protocols
+print(platform, len(ts), "bytes", sorted(protocols))
+
+media.cms_player_create.restype = c.c_void_p
+media.cms_player_open.argtypes = [c.c_void_p, *([c.c_char_p] * 5), c.c_int, c.c_int, c.c_int, c.POINTER(c.c_int64)]
+media.cms_player_next.argtypes = [c.c_void_p, c.POINTER(c.c_int64), c.POINTER(c.c_void_p)]
+media.cms_player_release.argtypes = [c.c_void_p]
+with tempfile.TemporaryDirectory() as directory:
+    file = Path(directory, "sample.ts")
+    file.write_bytes(ts)
+    player = media.cms_player_create()
+    assert player
+    try:
+        duration = c.c_int64()
+        assert media.cms_player_open(player, str(file).encode("utf-8"), None, None, None, None, 0, 0, 200,
+                                     c.byref(duration)) >= 0
+        total = 0
+        for _ in range(10000):
+            info = (c.c_int64 * 3)()
+            data = c.c_void_p()
+            status = media.cms_player_next(player, info, c.byref(data))
+            assert status >= 0
+            if status == 0:
+                break
+            assert status == 1 and data and info[1] > 0
+            total += info[1]
+        else:
+            raise AssertionError("Player did not reach EOF")
+        assert total >= 40000, total
+        print(platform, total, "decoded audio frames")
+    finally:
+        media.cms_player_release(player)

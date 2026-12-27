@@ -141,7 +141,7 @@ class NativeAudioTest {
         var disc = new StreamSpec.DiscClock(java.util.UUID.randomUUID(), () -> 45.0);
         try (AudioStream ignored = NativeAudio.open(() -> player, spec(SOURCE, null, 0, 45, Streams.Channel.MIX, disc), System.nanoTime(), () -> false, null)) {
             assertEquals(List.of("tap", "start", "resume"), player.actions,
-                    "Do not race VLC's input start-time with another paused seek");
+                    "Do not race the player's input start-time with another paused seek");
         }
     }
 
@@ -444,7 +444,7 @@ class NativeAudioTest {
         owned.close();
 
         Player videoPlayer = new Player();
-        videoPlayer.tapped = new VlcAudio(new MediaTaps(() -> 0)).open(Streams.Channel.LEFT);
+        videoPlayer.tapped = new PlaybackAudio(new MediaTaps(() -> 0)).open(Streams.Channel.LEFT);
         NativeAudio.Owned video = playing(videoPlayer);
         assertTrue(video.advancesWhilePaused());
         video.close();

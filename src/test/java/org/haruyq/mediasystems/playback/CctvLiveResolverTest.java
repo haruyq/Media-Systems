@@ -57,7 +57,7 @@ class CctvLiveResolverTest {
                     URI.create("https://tv.cctv.com/live/cctv13/"), 1080);
             assertEquals(URI.create(base + "/clean.m3u8"), prepared.uri());
             assertTrue(prepared.live());
-            assertTrue(prepared.options().contains(":adaptive-maxheight=1080"));
+            assertEquals(1080, prepared.maxHeight());
             assertEquals("CCTV13 ライブ", Streams.title("https://tv.cctv.com/live/cctv13/").getString());
         } finally {
             server.stop(0);

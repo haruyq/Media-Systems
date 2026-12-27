@@ -21,12 +21,7 @@ import java.util.regex.Pattern;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-/**
- * Live HLS media playlists, passed to VLC from this computer {@link #HELD_BACK} segments behind the origin's newest.
- * VLC 3 plays a live stream at its newest segment with a fixed second of buffer, fetching each new segment as soon
- * as it is listed, when the CDN may not have it yet; whenever one came late the video stood still for two seconds,
- * every few seconds (TVer). Only the playlist text passes through here: VLC fetches segments and keys from the origin.
- */
+/** Live playlists held back from segments that may not have reached the CDN yet. */
 final class LivePlaylists {
     static final int HELD_BACK = 2;
     private static final int MAX_PLAYLIST_BYTES = 1024 * 1024;
@@ -58,11 +53,7 @@ final class LivePlaylists {
         return String.join("\n", lines);
     }
 
-    /**
-     * Whether the HLS playlist at {@code uri} is a live broadcast: its media playlist (the first one a master lists)
-     * has no EXT-X-ENDLIST yet. VLC 3 can't tell: it reports such a playlist as seekable and as long as the segments
-     * listed now, as it does a short video on demand. False if the playlist can't be read, which leaves VLC to tell.
-     */
+    /** Whether the playlist has no EXT-X-ENDLIST yet; unreadable playlists leave classification to the player. */
     static boolean isLive(URI uri) {
         try {
             Fetched playlist = fetch(uri);
@@ -170,14 +161,16 @@ final class LivePlaylists {
                 }
                 HttpRequest.Builder request = HttpRequest.newBuilder(origin.uri()).timeout(Duration.ofSeconds(10));
                 origin.headers().forEach(request::header);
-                HttpResponse<String> response = NativeMediaResolver.HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() != 200) {
-                    throw new IOException("HTTP " + response.statusCode());
+                HttpResponse<InputStream> response = NativeMediaResolver.HTTP.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+                try (InputStream input = response.body()) {
+                    if (response.statusCode() != 200) throw new IOException("HTTP " + response.statusCode());
+                    byte[] bytes = input.readNBytes(MAX_PLAYLIST_BYTES + 1);
+                    if (bytes.length > MAX_PLAYLIST_BYTES) throw new IOException("Live playlist is too large");
+                    body = holdBack(new String(bytes, StandardCharsets.UTF_8), response.uri()).getBytes(StandardCharsets.UTF_8);
                 }
-                body = holdBack(response.body(), response.uri()).getBytes(StandardCharsets.UTF_8);
                 status = 200;
             } catch (IOException | RuntimeException failed) {
-                body = new byte[0]; // VLC tries again at its next refresh
+                body = new byte[0]; // The player tries again at its next refresh
                 status = 502;
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();

@@ -2,7 +2,16 @@ name: Build media libraries
 
 on:
   workflow_dispatch:
+    inputs:
+      include_sources:
+        description: Collect and upload native dependency source archives
+        type: boolean
+        default: false
   workflow_call:
+    inputs:
+      include_sources:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,9 +43,38 @@ jobs:
     env:
       PLATFORM: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v6
+      - id: key
+        name: Compute native inputs hash
+        shell: bash
+        run: |
+          hash=$(git ls-tree -r HEAD -- tools/media tools/screen-audio .github/workflows/build-natives.yml | tr -d '\r' | git hash-object --stdin)
+          echo "bundle=$hash" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: bundle
+        with:
+          key: media-bundle-v1-${{ matrix.platform }}-${{ steps.key.outputs.bundle }}
+          path: build/media-natives/${{ matrix.platform }}
+          enableCrossOsArchive: true
+      - id: plan
+        name: Decide whether native build is needed
+        shell: bash
+        env:
+          BUNDLE_HIT: ${{ steps.bundle.outputs.cache-hit }}
+          INCLUDE_SOURCES: ${{ inputs.include_sources && '1' || '0' }}
+        run: |
+          need_sources=0
+          if [[ "$INCLUDE_SOURCES" == 1 && ( "$RUNNER_OS" == Linux || "$PLATFORM" == windows-x86_64 ) ]]; then
+            need_sources=1
+          fi
+          if [[ "$BUNDLE_HIT" == true && "$need_sources" == 0 ]]; then
+            echo "need_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "need_build=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache@v6
         id: sdk
+        if: steps.plan.outputs.need_build == 'true'
         with:
           key: media-${{ matrix.platform }}-${{ hashFiles('tools/media/libraries.sh') }}
           path: |
@@ -44,11 +82,19 @@ jobs:
             build/media/sources
             build/media/runtime/ffmpeg
             build/media/runtime/licenses
-      - if: runner.os == 'Linux'
+      - if: steps.plan.outputs.need_build == 'true' && runner.os == 'Linux'
+        name: Install Linux build dependencies
+        env:
+          SDK_HIT: ${{ steps.sdk.outputs.cache-hit }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build nasm pkg-config patchelf libpulse-dev libxcb1-dev libsystemd-dev libgnutls28-dev libunistring-dev libfontconfig1-dev libva-dev zlib1g-dev
-      - if: runner.os != 'Windows'
+          pkgs=(patchelf libpulse-dev libxcb1-dev libsystemd-dev libgnutls28-dev libunistring-dev libfontconfig1-dev libva-dev zlib1g-dev)
+          if [[ "$SDK_HIT" != true ]]; then
+            pkgs+=(meson ninja-build nasm pkg-config)
+          fi
+          sudo apt-get install -y "${pkgs[@]}"
+      - if: steps.plan.outputs.need_build == 'true' && steps.sdk.outputs.cache-hit != 'true' && runner.os != 'Windows'
+        name: Install Unix SDK build tools
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
@@ -60,49 +106,54 @@ jobs:
             command -v pkg-config || brew install pkgconf
           fi
       - uses: actions/setup-python@v6
+        if: steps.plan.outputs.need_build == 'true'
         with:
           python-version: '3.12'
-      - if: runner.os == 'Windows'
+      - if: steps.plan.outputs.need_build == 'true' && runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
           msystem: ${{ matrix.msystem }}
           update: true
-          install: make diffutils curl tar gzip unzip xz git
-          pacboy: ${{ matrix.compiler }}:p pkgconf:p nasm:p meson:p ninja:p libx264:p libvpl:p ffnvcodec-headers:p amf-headers:p
-      - if: runner.os == 'Windows'
+          cache: true
+          install: ${{ steps.sdk.outputs.cache-hit == 'true' && 'curl' || 'make diffutils curl tar gzip unzip xz git' }}
+          pacboy: ${{ steps.sdk.outputs.cache-hit == 'true' && format('{0}:p libx264:p libvpl:p', matrix.compiler) || format('{0}:p pkgconf:p nasm:p meson:p ninja:p libx264:p libvpl:p ffnvcodec-headers:p amf-headers:p', matrix.compiler) }}
+      - if: steps.plan.outputs.need_build == 'true' && runner.os == 'Windows'
         shell: msys2 {0}
         run: bash tools/screen-audio/build.sh build/media/runtime/audio
-      - if: runner.os == 'Linux'
+      - if: steps.plan.outputs.need_build == 'true' && runner.os == 'Linux'
         run: bash tools/screen-audio/build-linux.sh build/media/runtime/audio
-      - if: runner.os == 'macOS'
+      - if: steps.plan.outputs.need_build == 'true' && runner.os == 'macOS'
         run: bash tools/screen-audio/build-macos.sh build/media/runtime/audio
       - name: Build libav
-        if: steps.sdk.outputs.cache-hit != 'true' && runner.os != 'Windows'
+        if: steps.plan.outputs.need_build == 'true' && steps.sdk.outputs.cache-hit != 'true' && runner.os != 'Windows'
         run: bash tools/media/libraries.sh "$PLATFORM"
       - name: Build libav on Windows
-        if: steps.sdk.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        if: steps.plan.outputs.need_build == 'true' && steps.sdk.outputs.cache-hit != 'true' && runner.os == 'Windows'
         shell: msys2 {0}
         run: bash tools/media/libraries.sh "$PLATFORM"
-      - if: runner.os != 'Windows'
+      - if: steps.plan.outputs.need_build == 'true' && runner.os != 'Windows'
         run: bash tools/media/build.sh "$PLATFORM"
-      - if: runner.os == 'Windows'
+      - if: steps.plan.outputs.need_build == 'true' && runner.os == 'Windows'
         shell: msys2 {0}
         run: |
           bash tools/media/build.sh "$PLATFORM"
           cygpath -m "$MINGW_PREFIX/bin" >> "$GITHUB_PATH"
           cygpath -m /usr/bin >> "$GITHUB_PATH"
       - name: Collect and test libraries
+        if: steps.plan.outputs.need_build == 'true'
         shell: bash
+        env:
+          INCLUDE_SOURCES: ${{ inputs.include_sources && '1' || '0' }}
         run: |
           python -u tools/media/package.py "$PLATFORM"
           python tools/media/check.py "$PLATFORM"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: libs-${{ matrix.platform }}
           path: build/media-natives
           retention-days: 7
-      - if: runner.os == 'Linux' || matrix.platform == 'windows-x86_64'
-        uses: actions/upload-artifact@v4
+      - if: inputs.include_sources && (runner.os == 'Linux' || matrix.platform == 'windows-x86_64')
+        uses: actions/upload-artifact@v7
         with:
           name: sources-${{ matrix.platform }}
           path: build/media/sources

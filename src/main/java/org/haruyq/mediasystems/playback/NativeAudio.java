@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -69,6 +70,7 @@ public final class NativeAudio {
     private static final long END_MARGIN_MILLIS = 2000;
     /** The playbacks on a native player here, oldest first; guarded by itself. */
     private static final List<Playback> PLAYBACKS = new ArrayList<>();
+    static LongSupplier clock = System::nanoTime;
 
     private NativeAudio() {
     }
@@ -120,8 +122,8 @@ public final class NativeAudio {
                 if (attempt >= waits.length) {
                     throw notYet;
                 }
-                long until = System.nanoTime() + waits[attempt] * 1_000_000L;
-                while (System.nanoTime() - until < 0) {
+                long until = clock.getAsLong() + waits[attempt] * 1_000_000L;
+                while (clock.getAsLong() - until < 0) {
                     checkCancelled(cancelled);
                     sleep();
                 }
@@ -330,21 +332,21 @@ public final class NativeAudio {
             stream = new Owned(shared, owner.tap(spec.channel()));
             shared.tapped();
             owner.start(source, shared.disc == null ? null : shared.disc.seconds());
-            long deadline = System.nanoTime() + OPEN_TIMEOUT_NANOS;
+            long deadline = clock.getAsLong() + OPEN_TIMEOUT_NANOS;
             Status state;
             while (!(state = owner.status()).ready()) {
                 checkCancelled(cancelled);
                 if (state.broken() || state.ended()) {
                     throw new Unopened();
                 }
-                if (System.nanoTime() >= deadline) {
+                if (clock.getAsLong() >= deadline) {
                     throw new IOException("The native player timed out opening this source");
                 }
                 sleep();
             }
             // A local file is ready at once: give the streams that joined meanwhile the moment it takes to tap it.
-            long tapDeadline = System.nanoTime() + TAP_WAIT_NANOS;
-            while (!shared.allTapped() && System.nanoTime() < tapDeadline && !cancelled.getAsBoolean()) {
+            long tapDeadline = clock.getAsLong() + TAP_WAIT_NANOS;
+            while (!shared.allTapped() && clock.getAsLong() < tapDeadline && !cancelled.getAsBoolean()) {
                 sleep();
             }
             checkCancelled(cancelled);
@@ -357,13 +359,13 @@ public final class NativeAudio {
             // Paused until the server says to play, and from where: the top once every listener has a fresh track
             // loaded, so a slower download doesn't leave one behind; at once, from where it is, for one already
             // playing (see Streams#started). A live stream has no place in it to agree on.
-            long goDeadline = System.nanoTime() + MediaKind.barrierTicks(spec.track()) * PlaybackClock.NANOS_PER_TICK
+            long goDeadline = clock.getAsLong() + MediaKind.barrierTicks(spec.track()) * PlaybackClock.NANOS_PER_TICK
                     + 5_000_000_000L;
-            while (go != null && !state.live() && !go.isDone() && System.nanoTime() < goDeadline) {
+            while (go != null && !state.live() && !go.isDone() && clock.getAsLong() < goDeadline) {
                 checkCancelled(cancelled);
                 sleep();
             }
-            long now = System.nanoTime();
+            long now = clock.getAsLong();
             Go told = go == null ? null : go.getNow(null);
             // Without the server's word (a portable emitter, or it never came): where the server was when it sent the
             // stream, plus the time it took to load here.
@@ -462,14 +464,14 @@ public final class NativeAudio {
                 return new Progress(true, 0, 0);
             }
             double length = live ? 0 : owner.seconds();
-            double seconds = Math.max(0, (System.nanoTime() - id.origin()) / 1e9);
+            double seconds = Math.max(0, (clock.getAsLong() - id.origin()) / 1e9);
             return new Progress(false, length > 0 ? Math.min(seconds, length) : seconds, length);
         }
 
         /** How many seconds it has left as it plays here, by this computer's clock; -1 if loading, live or unknown. */
         double remaining() {
             return plays() && !live && owner.seconds() > 0
-                    ? owner.seconds() - (System.nanoTime() - id.origin()) / 1e9 : -1;
+                    ? owner.seconds() - (clock.getAsLong() - id.origin()) / 1e9 : -1;
         }
 
         /**
@@ -535,7 +537,7 @@ public final class NativeAudio {
          * client started where the server said, and clocks keep pace with each other.
          */
         void correct() {
-            long now = System.nanoTime();
+            long now = clock.getAsLong();
             synchronized (this) {
                 if (now - nextCheck < 0 || !plays()) {
                     return;
@@ -605,9 +607,10 @@ public final class NativeAudio {
                 throw new IOException("Native playback was interrupted");
             }
             if (state.ended()) {
+                long now = clock.getAsLong();
                 if (endedAt == 0) {
-                    endedAt = System.nanoTime();
-                } else if (System.nanoTime() - endedAt >= END_TAIL_NANOS && shared.owner.drained(source)) {
+                    endedAt = now;
+                } else if (now - endedAt >= END_TAIL_NANOS && shared.owner.drained(source)) {
                     done = true;
                     close();
                     return ByteBuffer.allocateDirect(0);

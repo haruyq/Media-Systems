@@ -11,6 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 import org.haruyq.mediasystems.blocks.keyboard.a88mkii.Layout.Control;
 
@@ -50,8 +51,28 @@ public final class Controller {
         void panelChanged();
     }
 
+    interface Scheduler {
+        void execute(Runnable task);
+
+        void schedule(Runnable task, long delayNanos);
+    }
+
+    private static final Scheduler DEFAULT_SCHEDULER = new Scheduler() {
+        @Override
+        public void execute(Runnable task) {
+            CLOCK.execute(task);
+        }
+
+        @Override
+        public void schedule(Runnable task, long delayNanos) {
+            CLOCK.schedule(task, delayNanos, TimeUnit.NANOSECONDS);
+        }
+    };
+
     private final Panel panel;
     private final Out out;
+    private final Scheduler scheduler;
+    private final LongSupplier nanoTime;
     private boolean shift, func, transposing, pickingSplit;
     private int snapshotMode, snapshotPad = -1;
     /** What each key held sounds, as the note-offs that end it. */
@@ -65,8 +86,14 @@ public final class Controller {
     private long nextStep, lastTap;
 
     public Controller(Panel panel, Out out) {
+        this(panel, out, DEFAULT_SCHEDULER, System::nanoTime);
+    }
+
+    Controller(Panel panel, Out out, Scheduler scheduler, LongSupplier nanoTime) {
         this.panel = panel;
         this.out = out;
+        this.scheduler = scheduler;
+        this.nanoTime = nanoTime;
     }
 
     public static int message(int status, int channel, int data1, int data2) {
@@ -150,8 +177,8 @@ public final class Controller {
                 if (!stepping) {
                     stepping = true;
                     arpeggioAt = 0;
-                    nextStep = System.nanoTime();
-                    CLOCK.execute(this::arpeggioStep);
+                    nextStep = nanoTime.getAsLong();
+                    scheduler.execute(this::arpeggioStep);
                 }
             } else {
                 out.send(message(NOTE_ON, panel.channel[zone], pitch, struck));
@@ -187,17 +214,18 @@ public final class Controller {
         }
         long length = (long) (60e9 / panel.tempo * STEP_BEATS[panel.step]);
         if (panel.gate == 0) {
-            CLOCK.schedule(() -> {
+            scheduler.schedule(() -> {
                 synchronized (this) {
                     if (arpeggioStep == step) {
                         arpeggioSilence();
                     }
                 }
-            }, length / 2, TimeUnit.NANOSECONDS);
+            }, length / 2);
         }
         // Each step from where the last one was due, so the tempo holds however late a step ran.
-        nextStep = Math.max(nextStep + length, System.nanoTime() - length);
-        CLOCK.schedule(this::arpeggioStep, Math.max(0, nextStep - System.nanoTime()), TimeUnit.NANOSECONDS);
+        long now = nanoTime.getAsLong();
+        nextStep = Math.max(nextStep + length, now - length);
+        scheduler.schedule(this::arpeggioStep, Math.max(0, nextStep - now));
     }
 
     private void arpeggioSilence() {
@@ -329,7 +357,7 @@ public final class Controller {
             }
             case S2 -> {
                 if (panel.arpeggio) {
-                    long now = System.nanoTime(), gap = now - lastTap;
+                    long now = nanoTime.getAsLong(), gap = now - lastTap;
                     lastTap = now;
                     if (gap < 2_000_000_000L) {
                         panel.tempo = MsMath.clamp(Math.round(60e9 / gap), Panel.MIN_TEMPO, Panel.MAX_TEMPO);

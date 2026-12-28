@@ -100,10 +100,11 @@ webrtcHashes.keySet().each { platform ->
     dependencies.add(webrtcNatives.name, "dev.onvoid.webrtc:webrtc-java:${webrtc_version}:${platform}")
 }
 
-def bundleWebrtc = tasks.register('bundleWebrtc', Sync) {
+def webrtcResources = rootProject.layout.buildDirectory.dir('generated/webrtc')
+def bundleWebrtc = rootProject.tasks.findByName('bundleWebrtc') ?: rootProject.tasks.register('bundleWebrtc', Sync) {
     inputs.files(webrtcNatives)
     inputs.property('hashes', webrtcHashes)
-    into layout.buildDirectory.dir('generated/webrtc')
+    into webrtcResources
     webrtcHashes.each { platform, hash ->
         into("media_systems/webrtc/$platform") {
             from({
@@ -117,7 +118,7 @@ def bundleWebrtc = tasks.register('bundleWebrtc', Sync) {
         }
     }
 }
-sourceSets.main.resources.srcDir(bundleWebrtc)
+sourceSets.main.resources.srcDir(files(webrtcResources).builtBy(bundleWebrtc))
 def mediaNatives = rootProject.layout.buildDirectory.dir('media-natives')
 def mediaRun = providers.gradleProperty('mediaRun')
 def stageMedia = rootProject.tasks.findByName('stageMedia') ?: rootProject.tasks.register('stageMedia', Exec) {

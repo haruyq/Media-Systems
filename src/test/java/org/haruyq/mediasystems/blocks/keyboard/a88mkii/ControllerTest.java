@@ -14,7 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.PriorityQueue;
+import java.util.function.LongSupplier;
 
 import org.haruyq.mediasystems.blocks.keyboard.a88mkii.Layout.Control;
 
@@ -224,21 +227,57 @@ class ControllerTest {
         assertEquals(5, panel.program[Panel.UPPER_1]);
     }
 
+    private static final class VirtualClock implements Controller.Scheduler, LongSupplier {
+        private record Scheduled(long at, long seq, Runnable task) {}
+
+        private long now = 1_000_000_000L;
+        private long seq;
+        private final PriorityQueue<Scheduled> queue = new PriorityQueue<>(
+                Comparator.comparingLong(Scheduled::at).thenComparingLong(Scheduled::seq));
+
+        @Override
+        public long getAsLong() {
+            return now;
+        }
+
+        @Override
+        public void execute(Runnable task) {
+            schedule(task, 0);
+        }
+
+        @Override
+        public void schedule(Runnable task, long delayNanos) {
+            queue.add(new Scheduled(now + Math.max(0, delayNanos), seq++, task));
+        }
+
+        void advanceMillis(long millis) {
+            long target = now + millis * 1_000_000L;
+            while (!queue.isEmpty() && queue.peek().at() <= target) {
+                Scheduled next = queue.poll();
+                now = next.at();
+                next.task().run();
+            }
+            now = target;
+        }
+    }
+
     @Test
-    void theArpeggiatorRunsOverTheKeysHeldInItsOrder() throws InterruptedException {
+    void theArpeggiatorRunsOverTheKeysHeldInItsOrder() {
+        VirtualClock clock = new VirtualClock();
+        Controller arpeggioController = new Controller(panel, sent, clock, clock);
         panel.tempo = Panel.MAX_TEMPO;
         panel.step = 5;
-        controller.press(Control.SHIFT);
-        controller.press(Control.UPPER_1);
+        arpeggioController.press(Control.SHIFT);
+        arpeggioController.press(Control.UPPER_1);
         assertTrue(panel.arpeggio);
-        controller.key(64, 100);
-        controller.key(60, 100);
-        controller.key(67, 100);
-        Thread.sleep(400);
-        controller.key(64, 0);
-        controller.key(60, 0);
-        controller.key(67, 0);
-        Thread.sleep(100);
+        arpeggioController.key(64, 100);
+        arpeggioController.key(60, 100);
+        arpeggioController.key(67, 100);
+        clock.advanceMillis(400);
+        arpeggioController.key(64, 0);
+        arpeggioController.key(60, 0);
+        arpeggioController.key(67, 0);
+        clock.advanceMillis(100);
         List<Integer> played = sent.midi();
         List<Integer> pitches = played.stream().filter(message -> (message & 0xF0) == NOTE_ON).map(message -> message >> 8 & 127).toList();
         assertTrue(pitches.size() >= 6, "steps: " + pitches);
@@ -247,7 +286,7 @@ class ControllerTest {
         }
         // Every note it started it ended, and it stopped once the keys were let go.
         assertEquals(pitches.size(), played.stream().filter(message -> (message & 0xF0) == NOTE_OFF).count());
-        Thread.sleep(150);
+        clock.advanceMillis(150);
         assertEquals(List.of(), sent.midi());
     }
 

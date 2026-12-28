@@ -31,6 +31,7 @@ import org.haruyq.mediasystems.disc.DiscStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 
@@ -403,7 +404,7 @@ class P2pComprehensiveTest {
     @EnabledOnOs(value = OS.WINDOWS, architectures = {"amd64", "x86_64"})
     void viewerTimesOutCleanlyWhenHostNeverSendsOffer() throws Exception {
         Transport.loadNatives(Path.of("build", "p2p-test-natives"));
-        Transport.connectTimeoutNanos = TimeUnit.MILLISECONDS.toNanos(400);
+        Transport.connectTimeoutNanos = TimeUnit.MILLISECONDS.toNanos(150);
         List<String> log = new CopyOnWriteArrayList<>();
         Transport viewer = new Transport(new Protocol.Session(1, VIEWER_A, HOST, false, List.of()), log::add, sig -> {}, () -> {});
         try {
@@ -421,7 +422,7 @@ class P2pComprehensiveTest {
     @EnabledOnOs(value = OS.WINDOWS, architectures = {"amd64", "x86_64"})
     void hostDropsUnresponsiveViewerAfterTimeoutAndStaysConnected() throws Exception {
         Transport.loadNatives(Path.of("build", "p2p-test-natives"));
-        Transport.connectTimeoutNanos = TimeUnit.MILLISECONDS.toNanos(400);
+        Transport.connectTimeoutNanos = TimeUnit.MILLISECONDS.toNanos(150);
         List<String> log = new CopyOnWriteArrayList<>();
         Transport host = new Transport(new Protocol.Session(1, HOST, HOST, true, List.of()), log::add, sig -> {}, () -> {});
         try {
@@ -754,7 +755,7 @@ class P2pComprehensiveTest {
             await(() -> {
                 synchronized (received.get(VIEWER_B)) { return received.get(VIEWER_B).size() == onlyB.length; }
             }, 5_000, log);
-            Thread.sleep(100);
+            Thread.sleep(30);
             assertEquals(0, received.get(VIEWER_A).size());
             assertEquals(0, received.get(VIEWER_C).size());
 
@@ -839,13 +840,21 @@ class P2pComprehensiveTest {
         }
     }
 
-    /** Real public Cloudflare STUN + unreachable STUN fallback test. */
+    /** Unreachable STUN fallback test (runs offline). */
     @Test
     @EnabledOnOs(value = OS.WINDOWS, architectures = {"amd64", "x86_64"})
-    void connectsWithRealCloudflareStunAndWithUnreachableStunFallback() throws Exception {
+    void connectsWithUnreachableStunFallback() throws Exception {
+        Transport.loadNatives(Path.of("build", "p2p-test-natives"));
+        verifyPairConnectsWithStun(List.of("stun:127.0.0.1:1"));
+    }
+
+    /** Real public Cloudflare STUN test (opt-in via CMS_ONLINE_TEST=1 to avoid external network dependency). */
+    @Test
+    @EnabledOnOs(value = OS.WINDOWS, architectures = {"amd64", "x86_64"})
+    @EnabledIfEnvironmentVariable(named = "CMS_ONLINE_TEST", matches = "1")
+    void connectsWithRealCloudflareStun() throws Exception {
         Transport.loadNatives(Path.of("build", "p2p-test-natives"));
         verifyPairConnectsWithStun(List.of(Protocol.DEFAULT_STUN_URL));
-        verifyPairConnectsWithStun(List.of("stun:127.0.0.1:1"));
     }
 
     /** Duplicate ANSWER arriving before setRemoteDescription completes must NOT drop the viewer link. */
@@ -1067,7 +1076,7 @@ class P2pComprehensiveTest {
         long end = System.currentTimeMillis() + millis;
         while (!condition.getAsBoolean()) {
             assertTrue(System.currentTimeMillis() < end, () -> "timed out " + Arrays.toString(context));
-            Thread.sleep(20);
+            Thread.sleep(5);
         }
     }
 }

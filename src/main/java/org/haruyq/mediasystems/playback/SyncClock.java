@@ -2,6 +2,7 @@ package org.haruyq.mediasystems.playback;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 /**
  * Lines up separately requested streams of one playback, e.g. a jukebox and its speakers, or a left and right
@@ -13,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class SyncClock {
     // ponytail: never evicted, one clock per source and track played since start; drop a track's clock once no stream of it is open if that grows.
     private static final Map<String, Clock> CLOCKS = new ConcurrentHashMap<>();
+    static LongSupplier clock = System::nanoTime;
 
     private static final class Clock {
         private final double startSeconds;
@@ -37,7 +39,7 @@ final class SyncClock {
         synchronized long onDevice(long wall, long deviceNow) {
             if (anchoredAt == 0) {
                 deviceAt = deviceNow;
-                anchoredAt = System.nanoTime();
+                anchoredAt = clock.getAsLong();
             }
             return deviceAt + (wall - anchoredAt);
         }
@@ -66,7 +68,7 @@ final class SyncClock {
      * clock over.
      */
     static Start start(PlaybackId playback, double startSeconds) {
-        long now = System.nanoTime();
+        long now = clock.getAsLong();
         String key = playback.source() + " " + playback.track();
         Clock clock = CLOCKS.get(key);
         if (clock != null && clock.playback.same(playback)) {

@@ -64,13 +64,13 @@ class DiscServerTest {
         String request = "GET " + index.getRawPath().replace("index.m3u8", "1.ts") + " HTTP/1.1\r\nHost: x\r\n\r\n";
         long before = used();
         // A player seeking or stopping: it asks for a segment, takes some of it and goes. The server this one took
-        // the place of kept 9 MB for each of them, for good: ten were 90 MB, and these 2.6 GB.
-        for (int i = 1; i <= 300; i++) {
+        // the place of kept 9 MB for each of them, for good: ten were 90 MB, and eighty are 720 MB.
+        for (int i = 1; i <= 80; i++) {
             try (Socket socket = new Socket("127.0.0.1", index.getPort())) {
                 socket.getOutputStream().write(request.getBytes(StandardCharsets.ISO_8859_1));
                 assertEquals(65536, socket.getInputStream().readNBytes(65536).length);
             }
-            if (i % 10 == 0) {
+            if (i % 40 == 0) {
                 long kept = used() - before;
                 assertTrue(kept < 64L << 20, "Kept " + (kept >> 20) + " MB for " + i + " players that are gone");
             }

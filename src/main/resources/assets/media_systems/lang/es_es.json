@@ -454,7 +454,7 @@
   "media_systems.tools.account.folder": "Abrir carpeta de cookies",
   "media_systems.tools.account.missing": "No se ha encontrado un archivo cookies.txt con permiso de escritura",
   "media_systems.tools.account.receive": "Activar la recepción automática",
-  "media_systems.tools.account.extension": "Con la recepción automática activa, entra en un mundo y abre YouTube en un navegador con VRCVideoCacher Cookies Exporter. Se guardará tu preferencia. Al desactivar la recepción o salir del mundo, se borrarán las cookies temporales.",
+  "media_systems.tools.account.extension": "La recepción automática está activada de forma predeterminada. Mientras esté activa, entra en un mundo y abre YouTube en un navegador con VRCVideoCacher Cookies Exporter. Se guardará tu preferencia. Al desactivar la recepción o salir del mundo, se borrarán las cookies temporales.",
   "media_systems.tools.account.waiting": "Esperando a la extensión del navegador",
   "media_systems.tools.account.ready": "Cookies de YouTube en uso",
   "media_systems.tools.account.port": "No se ha podido iniciar la recepción. Comprueba el puerto local 9696.",

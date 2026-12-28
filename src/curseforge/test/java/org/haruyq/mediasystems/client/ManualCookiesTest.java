@@ -3,10 +3,12 @@ package org.haruyq.mediasystems.client;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.haruyq.mediasystems.platform.MsConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -62,5 +64,17 @@ class ManualCookiesTest {
             YouTubeSession.stop();
         }
         assertEquals("new file", Files.readString(file));
+    }
+
+    @Test
+    void automaticReceptionIsAbsentInCurseForgeEdition() {
+        assertNull(ClientConfig.AUTO_RECEIVE_YOUTUBE_COOKIES);
+        MsConfig.Builder builder = (MsConfig.Builder) Proxy.newProxyInstance(
+                MsConfig.Builder.class.getClassLoader(),
+                new Class<?>[] { MsConfig.Builder.class },
+                (proxy, method, args) -> {
+                    throw new AssertionError("Unexpected config definition: " + method.getName());
+                });
+        assertNull(ClientConfig.defineAutoReceive(builder));
     }
 }

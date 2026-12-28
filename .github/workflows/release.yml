@@ -98,9 +98,9 @@ jobs:
             echo
             echo 'この GitHub 版は、ゲーム内で同意すると公式の yt-dlp と Deno を media_systems/deps に導入できます。yt-dlp の自動更新は初期状態でオフで、Media Systems が導入したものだけを -U で更新します。Deno の自動更新は行いません。'
             echo
-            echo 'In `/ms tools`, you can separately enable the third-party bgutil PO Token Provider download and automatic reception from VRCVideoCacher Cookies Exporter. Reception starts on loopback port 9696 each time you join a world while enabled. Leaving a world deletes temporary cookies and keeps your setting.'
+            echo 'Automatic reception from VRCVideoCacher Cookies Exporter is on by default and can be toggled in `/ms tools`. While enabled, reception starts on loopback port 9696 each time you join a world; leaving deletes temporary cookies and keeps your setting. In `/ms tools`, you can also enable the third-party bgutil PO Token Provider download.'
             echo
-            echo '`/ms tools` で、外部の bgutil PO Token Provider の自動導入と VRCVideoCacher Cookies Exporter からの自動受信を個別に設定できます。自動受信がオンの間は、ワールドに入るたびにローカルのポート 9696 で受信を開始します。退出時には一時 Cookie を削除し、設定は保持します。'
+            echo 'VRCVideoCacher Cookies Exporter からの Cookie 自動受信は初期状態でオンになっており、`/ms tools` で切り替えられます。オンの間はワールドに入るたびにローカルのポート 9696 で受信を開始し、退出時には一時 Cookie を削除して設定を保持します。`/ms tools` から外部の bgutil PO Token Provider の自動導入も個別に有効化できます。'
             echo
             client_notes
             echo

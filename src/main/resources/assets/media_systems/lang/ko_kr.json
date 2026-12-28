@@ -453,7 +453,7 @@
   "media_systems.tools.account.folder": "쿠키 폴더 열기",
   "media_systems.tools.account.missing": "쓰기가 가능한 cookies.txt 파일을 찾을 수 없습니다",
   "media_systems.tools.account.receive": "쿠키 자동 수신 켜기",
-  "media_systems.tools.account.extension": "자동 수신을 켜고 월드에 들어간 상태에서 VRCVideoCacher Cookies Exporter가 설치된 브라우저로 YouTube를 여세요. 설정은 저장됩니다. 자동 수신을 끄거나 월드를 나가면 임시 쿠키가 삭제됩니다.",
+  "media_systems.tools.account.extension": "자동 수신은 기본으로 켜져 있습니다. 켜진 상태에서 월드에 들어가 VRCVideoCacher Cookies Exporter가 설치된 브라우저로 YouTube를 여세요. 설정은 저장됩니다. 자동 수신을 끄거나 월드를 나가면 임시 쿠키가 삭제됩니다.",
   "media_systems.tools.account.waiting": "브라우저 확장 프로그램의 쿠키 전송 대기 중",
   "media_systems.tools.account.ready": "YouTube 쿠키 사용 중",
   "media_systems.tools.account.port": "수신을 시작할 수 없습니다. 로컬 포트 9696을 확인하세요.",

@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-/** An explicitly enabled VRCVideoCacher Cookies Exporter session, local to this world. */
+/** A VRCVideoCacher Cookies Exporter session, local to this world while automatic reception is enabled. */
 final class CookieReceiver extends YouTubeSession {
     private static final String PATH = "/api/youtube-cookies";
     private static final int MAX_BODY_BYTES = 1024 * 1024;

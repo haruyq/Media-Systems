@@ -133,21 +133,18 @@ public final class ToolSetupScreen extends Screen {
                         : ToolDistribution.providerInstalled() ? "provider.enable" : "provider.install"),
                         y, b -> ToolSetup.toggleProvider(), true);
                 y += 28;
+                y = line(text("account.extension"), y, 0xAAAAAA) + 6;
+                action(text(ToolSetup.autoReceive() ? "account.stop" : "account.receive"),
+                        y, b -> ToolSetup.toggleReceiver(), false);
+                y += 28;
             } else {
                 y = line(text("account.manual"), y, 0xAAAAAA) + 6;
                 action(text("account.folder"), y, b -> ToolSetup.openFolder(true), false);
                 y += 28;
             }
-            if (minecraft.player != null) {
-                if (ToolDistribution.AUTOMATIC) y = line(text("account.extension"), y, 0xAAAAAA) + 6;
-                y = line(text("account.warning"), y, 0xFFAA55) + 6;
-                String account = YouTubeSession.status();
-                if (!account.isEmpty()) y = line(text(account), y, account.equals("account.ready") ? 0xAAFFAA : 0xFFAA55) + 4;
-                String enable = ToolDistribution.AUTOMATIC ? "account.receive" : "account.enable";
-                String disable = ToolDistribution.AUTOMATIC ? "account.stop" : "account.disable";
-                action(text(YouTubeSession.enabled() ? disable : enable), y, b -> ToolSetup.toggleSession(), false);
-                y += 28;
-            }
+            y = line(text("account.warning"), y, 0xAAAAAA) + 6;
+            String account = YouTubeSession.status();
+            if (!account.isEmpty()) y = line(text(account), y, account.equals("account.ready") ? 0xAAFFAA : 0xFFAA55) + 6;
             if (ToolSetup.suppressed()) {
                 action(text("enable_prompt"), y, b -> ToolSetup.enablePrompt(), false);
                 y += 26;
@@ -227,7 +224,7 @@ public final class ToolSetupScreen extends Screen {
     private String state() {
         return ToolSetup.version(ToolSetup.YT) + "\n" + ToolSetup.version(ToolSetup.DENO) + "\n"
                 + ToolSetup.status().getString() + "\n" + ToolSetup.managed() + ToolSetup.suppressed()
-                + ToolSetup.providerEnabled() + YouTubeSession.status();
+                + ToolSetup.providerEnabled() + ToolSetup.autoReceive() + YouTubeSession.status();
     }
 
     private void position() {

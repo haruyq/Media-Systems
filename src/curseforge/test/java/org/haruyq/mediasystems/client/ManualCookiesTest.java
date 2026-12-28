@@ -3,6 +3,7 @@ package org.haruyq.mediasystems.client;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -14,10 +15,10 @@ class ManualCookiesTest {
     void onlyTheUserPlacedFileIsPassedThroughAndRetained(@TempDir Path folder) throws Exception {
         Path dir = Files.createDirectory(folder.resolve("cookie"));
         Files.createFile(folder.resolve("youtube-cookies.txt"));
-        assertThrows(IOException.class, () -> ToolDistribution.openSession(dir));
+        YouTubeSession session = ToolDistribution.openSession(dir);
+        assertFalse(session.ready());
         Path file = dir.resolve("cookies.txt");
         Files.writeString(file, "original");
-        YouTubeSession session = ToolDistribution.openSession(dir);
         assertEquals("account.ready", session.state());
         session.use(path -> {
             assertEquals(file, path);
@@ -26,10 +27,40 @@ class ManualCookiesTest {
         });
         assertEquals("updated by fake player", Files.readString(file));
         Files.delete(file);
-        assertEquals("account.missing", session.state());
+        assertFalse(session.ready());
         assertThrows(IOException.class, () -> session.use(path -> "missing"));
         Files.writeString(file, "replacement");
         session.close();
         assertEquals("replacement", Files.readString(file));
+    }
+
+    @Test
+    void placingAndRemovingTheFileTakesEffectWithoutOpeningSettings(@TempDir Path dir) throws Exception {
+        URI video = URI.create("https://www.youtube.com/watch?v=abcdefghijk");
+        Path file = dir.resolve("cookies.txt");
+        YouTubeSession.Opener open = () -> ToolDistribution.openSession(dir);
+        try {
+            YouTubeSession.update(true, false, open);
+            assertNull(YouTubeSession.forPlayback(video));
+            assertEquals("", YouTubeSession.status());
+            Files.writeString(file, "user file");
+            YouTubeSession first = YouTubeSession.forPlayback(video);
+            assertNotNull(first);
+            assertNull(YouTubeSession.forPlayback(URI.create("https://example.com")));
+            YouTubeSession.update(true, false, open);
+            assertSame(first, YouTubeSession.forPlayback(video));
+            Files.delete(file);
+            assertNull(YouTubeSession.forPlayback(video));
+            Files.writeString(file, "new file");
+            YouTubeSession.update(false, false, open);
+            assertNull(YouTubeSession.forPlayback(video));
+            assertTrue(first.closed);
+            YouTubeSession.update(true, false, open);
+            assertNotNull(YouTubeSession.forPlayback(video));
+            assertNotSame(first, YouTubeSession.forPlayback(video));
+        } finally {
+            YouTubeSession.stop();
+        }
+        assertEquals("new file", Files.readString(file));
     }
 }

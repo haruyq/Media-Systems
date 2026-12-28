@@ -15,6 +15,7 @@ public class YouTubeSession {
     private static final Set<String> HOSTS = Set.of("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com");
     static final ReentrantLock ACCESS = new ReentrantLock(true);
     private static volatile YouTubeSession active;
+    private static String failure = "";
     final Path file;
     volatile boolean closed;
     private Thread running;
@@ -35,23 +36,33 @@ public class YouTubeSession {
                 && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.isReadable(file) && Files.isWritable(file);
     }
 
-    static void start() throws IOException {
-        if (active == null) active = ToolDistribution.openSession(directory());
+    @FunctionalInterface
+    interface Opener {
+        YouTubeSession open() throws IOException;
+    }
+
+    static void update(boolean inWorld, boolean receive, Opener opener) {
+        if (!inWorld || ToolDistribution.AUTOMATIC && !receive) {
+            if (active != null || !failure.isEmpty()) stop();
+        } else if (active == null && failure.isEmpty()) {
+            try {
+                active = opener.open();
+            } catch (IOException | RuntimeException failed) {
+                failure = ToolDistribution.AUTOMATIC ? "account.port" : "folder_error";
+            }
+        }
     }
 
     static void stop() {
         YouTubeSession session = active;
         active = null;
+        failure = "";
         if (session != null) session.close();
-    }
-
-    static boolean enabled() {
-        return active != null;
     }
 
     static String status() {
         YouTubeSession session = active;
-        return session == null ? "" : session.state();
+        return session == null ? failure : session.state();
     }
 
     boolean ready() {
@@ -59,6 +70,7 @@ public class YouTubeSession {
     }
 
     String state() {
+        if (!ToolDistribution.AUTOMATIC && Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return "";
         return ready() ? "account.ready" : "account.missing";
     }
 

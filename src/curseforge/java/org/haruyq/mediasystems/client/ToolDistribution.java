@@ -10,10 +10,8 @@ final class ToolDistribution {
     private ToolDistribution() {
     }
 
-    static YouTubeSession openSession(Path directory) throws IOException {
-        Path file = directory.resolve("cookies.txt");
-        if (!YouTubeSession.writable(file)) throw new IOException("Missing writable cookies.txt");
-        return new YouTubeSession(file);
+    static YouTubeSession openSession(Path directory) {
+        return new YouTubeSession(directory.resolve("cookies.txt"));
     }
 
     static boolean providerInstalled() {

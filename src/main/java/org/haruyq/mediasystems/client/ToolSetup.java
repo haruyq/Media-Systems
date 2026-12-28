@@ -59,7 +59,9 @@ public final class ToolSetup {
 
     private static void tick() {
         Minecraft mc = Minecraft.getInstance();
-        if (!ClientConfig.isLoaded() || mc.getOverlay() != null) return;
+        if (!ClientConfig.isLoaded()) return;
+        YouTubeSession.update(mc.player != null, autoReceive(), () -> ToolDistribution.openSession(YouTubeSession.directory()));
+        if (mc.getOverlay() != null) return;
         if (!started && (mc.screen instanceof TitleScreen || mc.player != null)) {
             started = true;
             prompted = mc.player != null;
@@ -217,17 +219,16 @@ public final class ToolSetup {
         }
     }
 
-    static void toggleSession() {
-        status = Component.empty();
-        if (YouTubeSession.enabled()) {
-            YouTubeSession.stop();
-        } else if (Minecraft.getInstance().player != null) {
-            try {
-                YouTubeSession.start();
-            } catch (IOException | RuntimeException failed) {
-                status = text(ToolDistribution.AUTOMATIC ? "account.port" : "account.missing");
-            }
-        }
+    static boolean autoReceive() {
+        return ToolDistribution.AUTOMATIC && ClientConfig.AUTO_RECEIVE_YOUTUBE_COOKIES.getAsBoolean();
+    }
+
+    static void toggleReceiver() {
+        if (!ToolDistribution.AUTOMATIC) return;
+        boolean enabled = !autoReceive();
+        if (!enabled) YouTubeSession.stop();
+        ClientConfig.AUTO_RECEIVE_YOUTUBE_COOKIES.set(enabled);
+        ClientConfig.AUTO_RECEIVE_YOUTUBE_COOKIES.save();
     }
 
     static void sessionError() {

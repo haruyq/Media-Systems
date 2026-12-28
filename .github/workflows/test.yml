@@ -3,14 +3,14 @@ name: Test
 on:
   push:
     branches: [master]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   pull_request:
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   workflow_dispatch:
 
 concurrency:
   group: test-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -20,9 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       full: ${{ steps.changes.outputs.full }}
+      bundle_key: ${{ steps.changes.outputs.bundle_key }}
+      build_natives: ${{ steps.natives_needed.outputs.value }}
     steps:
-      - uses: actions/checkout@v5
-        if: github.event_name != 'workflow_dispatch'
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 2
           sparse-checkout: .github
@@ -30,16 +31,24 @@ jobs:
         name: Check for native or packaging changes
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
         run: |
+          bundle_key=$(git ls-tree -r HEAD -- tools/media tools/screen-audio .github/workflows/build-natives.yml | tr -d '\r' | git hash-object --stdin)
+          echo "bundle_key=$bundle_key" >> "$GITHUB_OUTPUT"
+
           # Manual runs and unavailable baselines get the full build.
           full=true
-          if [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$BASE" != 0000000000000000000000000000000000000000 ]]; then
+          natives_changed=true
+          if [[ "$EVENT" != workflow_dispatch && "$BASE" =~ ^[0-9a-f]{40}$ && "$BASE" != 0000000000000000000000000000000000000000 ]]; then
             if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
               git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE" || true
             fi
             if git diff --quiet --no-renames "$BASE" HEAD -- \
-                'tools/media/' 'tools/screen-audio/' 'tools/disc-ffmpeg/' \
-                '.github/workflows/build-natives.yml' '.github/workflows/release.yml' '.github/scripts/' \
+                'tools/media/' 'tools/screen-audio/' '.github/workflows/build-natives.yml'; then
+              natives_changed=false
+            fi
+            if [[ "$natives_changed" == false ]] && git diff --quiet --no-renames "$BASE" HEAD -- \
+                '.github/workflows/release.yml' '.github/scripts/' \
                 '*.gradle' '*.gradle.kts' 'gradle*' 'versions/' \
                 'src/github/' 'src/curseforge/' 'src/platform/' 'src/main/resources/*.mixins.json' \
                 'src/*/java/*/playback/*' 'src/*/java/*/disc/*' 'src/*/java/*/screen/*' \
@@ -48,6 +57,72 @@ jobs:
             fi
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "natives_changed=$natives_changed" >> "$GITHUB_OUTPUT"
+      - id: cache_linux_x86_64
+        if: steps.changes.outputs.full == 'true' && steps.changes.outputs.natives_changed == 'false'
+        uses: actions/cache/restore@v6
+        with:
+          key: media-bundle-v1-linux-x86_64-${{ steps.changes.outputs.bundle_key }}
+          path: build/media-natives/linux-x86_64
+          enableCrossOsArchive: true
+          lookup-only: true
+      - id: cache_linux_aarch64
+        if: steps.changes.outputs.full == 'true' && steps.changes.outputs.natives_changed == 'false'
+        uses: actions/cache/restore@v6
+        with:
+          key: media-bundle-v1-linux-aarch64-${{ steps.changes.outputs.bundle_key }}
+          path: build/media-natives/linux-aarch64
+          enableCrossOsArchive: true
+          lookup-only: true
+      - id: cache_macos_x86_64
+        if: steps.changes.outputs.full == 'true' && steps.changes.outputs.natives_changed == 'false'
+        uses: actions/cache/restore@v6
+        with:
+          key: media-bundle-v1-macos-x86_64-${{ steps.changes.outputs.bundle_key }}
+          path: build/media-natives/macos-x86_64
+          enableCrossOsArchive: true
+          lookup-only: true
+      - id: cache_macos_aarch64
+        if: steps.changes.outputs.full == 'true' && steps.changes.outputs.natives_changed == 'false'
+        uses: actions/cache/restore@v6
+        with:
+          key: media-bundle-v1-macos-aarch64-${{ steps.changes.outputs.bundle_key }}
+          path: build/media-natives/macos-aarch64
+          enableCrossOsArchive: true
+          lookup-only: true
+      - id: cache_windows_x86_64
+        if: steps.changes.outputs.full == 'true' && steps.changes.outputs.natives_changed == 'false'
+        uses: actions/cache/restore@v6
+        with:
+          key: media-bundle-v1-windows-x86_64-${{ steps.changes.outputs.bundle_key }}
+          path: build/media-natives/windows-x86_64
+          enableCrossOsArchive: true
+          lookup-only: true
+      - id: cache_windows_aarch64
+        if: steps.changes.outputs.full == 'true' && steps.changes.outputs.natives_changed == 'false'
+        uses: actions/cache/restore@v6
+        with:
+          key: media-bundle-v1-windows-aarch64-${{ steps.changes.outputs.bundle_key }}
+          path: build/media-natives/windows-aarch64
+          enableCrossOsArchive: true
+          lookup-only: true
+      - id: natives_needed
+        name: Determine if native rebuild is needed
+        run: |
+          if [[ "${{ steps.changes.outputs.full }}" != true ]]; then
+            echo "value=false" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ steps.changes.outputs.natives_changed }}" == true ]]; then
+            echo "value=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ steps.cache_linux_x86_64.outputs.cache-hit }}" == true \
+               && "${{ steps.cache_linux_aarch64.outputs.cache-hit }}" == true \
+               && "${{ steps.cache_macos_x86_64.outputs.cache-hit }}" == true \
+               && "${{ steps.cache_macos_aarch64.outputs.cache-hit }}" == true \
+               && "${{ steps.cache_windows_x86_64.outputs.cache-hit }}" == true \
+               && "${{ steps.cache_windows_aarch64.outputs.cache-hit }}" == true ]]; then
+            echo "value=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=true" >> "$GITHUB_OUTPUT"
+          fi
 
   check:
     needs: scope
@@ -59,7 +134,7 @@ jobs:
         distribution: [curseforge, github]
         minecraft: ['1.21.1', '1.20.1']
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
         if: matrix.minecraft == '1.20.1'
         with:
@@ -82,7 +157,7 @@ jobs:
       matrix:
         mode: [standard, sable]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -92,24 +167,72 @@ jobs:
 
   natives:
     needs: scope
-    if: needs.scope.outputs.full == 'true'
+    if: needs.scope.outputs.build_natives == 'true'
     uses: ./.github/workflows/build-natives.yml
+    with:
+      include_sources: false
 
   package:
-    needs: natives
+    needs: [scope, natives]
+    if: always() && needs.scope.result == 'success' && needs.scope.outputs.full == 'true' && (needs.natives.result == 'success' || needs.natives.result == 'skipped')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         distribution: [curseforge, github]
+        minecraft: ['1.21.1', '1.20.1']
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        if: needs.natives.result == 'success'
         with:
           pattern: libs-*
           path: build/media-natives
           merge-multiple: true
+      - uses: actions/cache/restore@v6
+        if: needs.natives.result == 'skipped'
+        with:
+          key: media-bundle-v1-linux-x86_64-${{ needs.scope.outputs.bundle_key }}
+          path: build/media-natives/linux-x86_64
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        if: needs.natives.result == 'skipped'
+        with:
+          key: media-bundle-v1-linux-aarch64-${{ needs.scope.outputs.bundle_key }}
+          path: build/media-natives/linux-aarch64
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        if: needs.natives.result == 'skipped'
+        with:
+          key: media-bundle-v1-macos-x86_64-${{ needs.scope.outputs.bundle_key }}
+          path: build/media-natives/macos-x86_64
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        if: needs.natives.result == 'skipped'
+        with:
+          key: media-bundle-v1-macos-aarch64-${{ needs.scope.outputs.bundle_key }}
+          path: build/media-natives/macos-aarch64
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        if: needs.natives.result == 'skipped'
+        with:
+          key: media-bundle-v1-windows-x86_64-${{ needs.scope.outputs.bundle_key }}
+          path: build/media-natives/windows-x86_64
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        if: needs.natives.result == 'skipped'
+        with:
+          key: media-bundle-v1-windows-aarch64-${{ needs.scope.outputs.bundle_key }}
+          path: build/media-natives/windows-aarch64
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
       - uses: actions/setup-java@v5
+        if: matrix.minecraft == '1.20.1'
         with:
           distribution: temurin
           java-version: 17
@@ -118,7 +241,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
-      # Build and unit-test all 4 targets (MC 1.21.1 NeoForge/Fabric + MC 1.20.1 Forge/Fabric).
-      - run: CMS_NATIVE_TEST=1 ./gradlew :1.21.1-neoforge:stageDistribution :1.21.1-fabric:stageDistribution -PmediaDistribution=${{ matrix.distribution }}
-      - run: ./gradlew :1.20.1-forge:stageDistribution :1.20.1-fabric:stageDistribution -PmediaDistribution=${{ matrix.distribution }}
-      - run: python3 .github/scripts/verify-release.py "$(sed -n 's/^mod_version=//p' gradle.properties)" "${{ matrix.distribution }}"
+      - if: matrix.minecraft == '1.21.1'
+        run: |
+          CMS_NATIVE_TEST=1 ./gradlew :1.21.1-neoforge:stageDistribution :1.21.1-fabric:stageDistribution -PmediaDistribution=${{ matrix.distribution }}
+          python3 .github/scripts/verify-release.py "$(sed -n 's/^mod_version=//p' gradle.properties)" "${{ matrix.distribution }}" 1.21.1-neoforge 1.21.1-fabric
+      - if: matrix.minecraft == '1.20.1'
+        run: |
+          ./gradlew :1.20.1-forge:stageDistribution :1.20.1-fabric:stageDistribution -PmediaDistribution=${{ matrix.distribution }}
+          python3 .github/scripts/verify-release.py "$(sed -n 's/^mod_version=//p' gradle.properties)" "${{ matrix.distribution }}" 1.20.1-forge 1.20.1-fabric

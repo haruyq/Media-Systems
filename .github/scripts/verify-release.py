@@ -113,7 +113,8 @@ def check(archive, label):
         return set(jar.namelist())
 
 
-for target in ("1.21.1-neoforge", "1.21.1-fabric", "1.20.1-forge", "1.20.1-fabric"):
+targets = tuple(sys.argv[3:]) or ("1.21.1-neoforge", "1.21.1-fabric", "1.20.1-forge", "1.20.1-fabric")
+for target in targets:
     path = Path("build/distributions") / distribution / f"media_systems-{sys.argv[1]}+mc{target}.jar"
     names = check(path, path.name)
     with zipfile.ZipFile(path) as jar:

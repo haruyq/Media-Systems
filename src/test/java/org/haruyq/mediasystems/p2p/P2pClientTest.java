@@ -172,8 +172,8 @@ class P2pClientTest {
 
     private static void await(java.util.function.BooleanSupplier condition) throws InterruptedException {
         for (int i = 0; !condition.getAsBoolean(); i++) {
-            assertTrue(i < 250, "timed out");
-            Thread.sleep(20);
+            assertTrue(i < 1000, "timed out");
+            Thread.sleep(5);
         }
     }
 }

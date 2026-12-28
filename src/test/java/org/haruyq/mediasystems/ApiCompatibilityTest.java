@@ -13,7 +13,6 @@ import java.util.TreeSet;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -176,6 +175,10 @@ class ApiCompatibilityTest {
 
     @Test
     void legacyLinksStillResolve() throws IOException {
+        String jars = System.getProperty("api.legacyJars");
+        if (jars != null && !jars.isBlank()) {
+            recordLegacyLinks(jars);
+        }
         List<String> broken = new ArrayList<>();
         Set<String> overridden = new TreeSet<>();
         List<String> lines = lines(LEGACY);
@@ -201,10 +204,7 @@ class ApiCompatibilityTest {
     }
 
     /** Writes legacy-links.txt from the add-on jars in -PlegacyJars, keeping its hand-written mixin lines. */
-    @Test
-    void recordLegacyLinks() throws IOException {
-        String jars = System.getProperty("api.legacyJars");
-        Assumptions.assumeTrue(jars != null && !jars.isBlank());
+    private static void recordLegacyLinks(String jars) throws IOException {
         Set<String> found = new TreeSet<>();
         for (String jar : jars.split(",")) {
             try (JarFile file = new JarFile(jar.strip())) {

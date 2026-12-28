@@ -144,13 +144,13 @@ final class NativeMediaResolver {
             if (CctvLiveResolver.matches(canonical)) {
                 return CctvLiveResolver.resolve(canonical, audioOnly ? 0 : maxHeight);
             }
-            return audioOnly ? YtDlp.resolveAudio(canonical) : YtDlp.resolve(canonical, maxHeight);
+            return YtDlp.resolve(canonical, audioOnly, maxHeight, null);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Native media loading was interrupted");
         } catch (IOException | RuntimeException failed) {
             // A page, signed media URL or exception may contain credentials. Do not attach it to log output.
-            LogUtils.getLogger().warn("Could not resolve {}: {}", canonical.getHost(), failed.getMessage());
+            LogUtils.getLogger().warn("Could not resolve {} ({})", canonical.getHost(), failed.getClass().getSimpleName());
             throw new IllegalStateException("Native media could not be resolved; check origin availability");
         }
     }

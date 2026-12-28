@@ -12,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.haruyq.mediasystems.client.ClientConfig;
+import org.haruyq.mediasystems.client.YouTubeSession;
 import org.haruyq.mediasystems.stream.MediaKind;
 import org.haruyq.mediasystems.stream.ProviderUrls;
 import org.haruyq.mediasystems.stream.Streams;
@@ -150,7 +151,19 @@ public final class MediaSources {
             throw new IOException("This playback URL is not allowed by the server");
         }
         return switch (kind) {
-            case WEB -> web(uri, video, maxHeight);
+            case WEB -> {
+                YouTubeSession session = YouTubeSession.forPlayback(uri);
+                if (session == null) yield web(uri, video, maxHeight);
+                // An account's resolved URLs must never enter the shared resolver or on-disk media caches.
+                try {
+                    yield YtDlp.resolve(uri, !video, maxHeight, session);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("YouTube playback was interrupted");
+                } catch (IOException | RuntimeException failed) {
+                    throw new IOException("Could not resolve this video with the current YouTube session");
+                }
+            }
             case RTSP -> NativeMediaResolver.Prepared.rtsp(uri);
             default -> {
                 Opener opener;

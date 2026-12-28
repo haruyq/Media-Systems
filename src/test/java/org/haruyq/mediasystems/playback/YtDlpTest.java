@@ -10,6 +10,16 @@ import com.google.gson.JsonParser;
 
 class YtDlpTest {
     @Test
+    void accountOptionsPassOnlyTheFilePathAndRequireAVideo() throws Exception {
+        var file = java.nio.file.Path.of("ゲーム folder", "media_systems", "cookie", "cookies.txt");
+        var page = URI.create("https://www.youtube.com/watch?v=abcdefghijk");
+        assertEquals(java.util.List.of("-J", "-f", "best"), YtDlp.playbackOptions(page, "best", null));
+        assertEquals(java.util.List.of("-J", "-f", "best", "--cookies", file.toString()),
+                YtDlp.playbackOptions(page, "best", file));
+        assertThrows(java.io.IOException.class, () -> YtDlp.playbackOptions(URI.create("https://example.com"), "best", file));
+    }
+
+    @Test
     void hlsPlaysItsMasterPlaylistWithTheOriginHeaders() throws Exception {
         var info = JsonParser.parseString("""
                 {"is_live": true, "requested_formats": [

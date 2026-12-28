@@ -11,6 +11,8 @@ distribution = sys.argv[2] if len(sys.argv) > 2 else "curseforge"
 if distribution not in ("github", "curseforge"):
     raise SystemExit("Distribution must be github or curseforge")
 
+github_only = ("org/haruyq/mediasystems/client/CookieReceiver", "org/haruyq/mediasystems/client/PoTokenProvider")
+
 
 def shared_library(file, name, system, arch):
     head = file.read(4096)
@@ -68,6 +70,25 @@ def verify_media(jar):
                 raise SystemExit(f"Missing library notices: {root}")
 
 
+def check_class(name, code, location):
+    if b"--cookies-from-browser" in code:
+        raise SystemExit(f"Unexpected direct browser cookie access in {location}")
+    if distribution != "curseforge":
+        return
+    outer = name.removesuffix(".class").split("$", 1)[0]
+    if any(outer == cls.lower() or cls.encode() in code for cls in github_only):
+        raise SystemExit(f"Unexpected GitHub-only YouTube integration in {location}")
+    if any(marker in code for marker in (b"/api/youtube-cookies", b"bgutil-ytdlp-pot-provider",
+                                         b"bgutil-pot-", b"--plugin-dirs")):
+        raise SystemExit(f"Unexpected cookie receiver or provider setup in {location}")
+    if (b".cms-managed-yt-dlp" in code or b"\x01\x00\x02-U" in code
+            or name.startswith("org/haruyq/mediasystems/client/tooldistribution$")):
+        raise SystemExit(f"Unexpected tool installer or updater in {location}")
+    if name == "org/haruyq/mediasystems/client/tooldistribution.class" and any(
+            forbidden in code for forbidden in (b"java/lang/ProcessBuilder", b"java/net/")):
+        raise SystemExit(f"Unexpected tool download or process execution in {location}")
+
+
 def check(archive, label):
     with zipfile.ZipFile(archive) as jar:
         for entry in jar.infolist():
@@ -77,14 +98,8 @@ def check(archive, label):
             location = f"{label}!{entry.filename}"
             with jar.open(entry) as file:
                 magic = file.read(4)
-            if distribution == "curseforge" and name.startswith("org/haruyq/mediasystems/") and name.endswith(".class"):
-                code = jar.read(entry)
-                if (b".cms-managed-yt-dlp" in code or b"\x01\x00\x02-U" in code
-                        or name.startswith("org/haruyq/mediasystems/client/tooldistribution$")):
-                    raise SystemExit(f"Unexpected tool installer or updater in {location}")
-                if name == "org/haruyq/mediasystems/client/tooldistribution.class" and any(
-                        forbidden in code for forbidden in (b"java/lang/ProcessBuilder", b"java/net/")):
-                    raise SystemExit(f"Unexpected tool download or process execution in {location}")
+            if name.startswith("org/haruyq/mediasystems/") and name.endswith(".class"):
+                check_class(name, jar.read(entry), location)
             if "/vlc/" in name or "libvlc" in name:
                 raise SystemExit(f"Unexpected VLC library in {location}")
             if (name.endswith((".exe", ".bat", ".cmd", ".com", ".msi", ".ps1", ".vbs", ".sh"))
@@ -110,6 +125,10 @@ for target in ("1.21.1-neoforge", "1.21.1-fabric", "1.20.1-forge", "1.20.1-fabri
         backend = jar.read("org/haruyq/mediasystems/client/ToolDistribution.class")
         if distribution == "github" and b".cms-managed-yt-dlp" not in backend:
             raise SystemExit(f"Missing GitHub tool setup in {path}")
+        if distribution == "github":
+            for cls in github_only:
+                if cls + ".class" not in names:
+                    raise SystemExit(f"Missing {cls} in {path}")
         verify_media(jar)
     for os, arches, prefix, ext in (("windows", ("x86_64", "aarch64"), "", "dll"),
                                    ("linux", ("x86_64", "aarch64", "aarch32"), "lib", "so"),

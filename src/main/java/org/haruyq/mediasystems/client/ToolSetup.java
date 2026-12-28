@@ -41,6 +41,7 @@ public final class ToolSetup {
 
     public static void register() {
         MsClientEvents.onClientTickPost(ToolSetup::tick);
+        MsClientEvents.onClientLoggingOut(YouTubeSession::stop);
         MsClientEvents.onRegisterClientCommands(dispatcher -> {
             for (String root : List.of(MediaSystems.COMMAND, MediaSystems.LEGACY_COMMAND)) {
                 dispatcher.register(Commands.literal(root).then(Commands.literal("tools").executes(context -> {
@@ -65,6 +66,7 @@ public final class ToolSetup {
             run(() -> {
                 try {
                     Files.createDirectories(DEPS);
+                    if (!ToolDistribution.AUTOMATIC) YouTubeSession.directory();
                 } catch (IOException failed) {
                     status = text("folder_error");
                 }
@@ -75,6 +77,7 @@ public final class ToolSetup {
                 } else if (!suppressed() && !yt.version().isEmpty() && !yt.version().equals("?") && deno.file() != null) {
                     latest = ToolVersions.latest();
                 }
+                if (providerEnabled() && !ToolDistribution.providerInstalled()) installProvider();
             });
         }
         if (!started || busy) return;
@@ -205,12 +208,62 @@ public final class ToolSetup {
         });
     }
 
-    static void openFolder() {
+    static void openFolder(boolean cookies) {
         try {
-            Files.createDirectories(DEPS);
-            Util.getPlatform().openFile(DEPS.toFile());
+            Path folder = cookies ? YouTubeSession.directory() : Files.createDirectories(DEPS);
+            Util.getPlatform().openFile(folder.toFile());
         } catch (IOException | RuntimeException unavailable) {
             status = text("folder_error");
+        }
+    }
+
+    static void toggleSession() {
+        status = Component.empty();
+        if (YouTubeSession.enabled()) {
+            YouTubeSession.stop();
+        } else if (Minecraft.getInstance().player != null) {
+            try {
+                YouTubeSession.start();
+            } catch (IOException | RuntimeException failed) {
+                status = text(ToolDistribution.AUTOMATIC ? "account.port" : "account.missing");
+            }
+        }
+    }
+
+    static void sessionError() {
+        status = text("account.error");
+    }
+
+    static boolean providerEnabled() {
+        return ToolDistribution.AUTOMATIC && ClientConfig.PO_TOKEN_PROVIDER.getAsBoolean();
+    }
+
+    static void toggleProvider() {
+        if (!ToolDistribution.AUTOMATIC) return;
+        if (providerEnabled()) setProvider(false);
+        else run(ToolSetup::installProvider);
+    }
+
+    private static void installProvider() throws InterruptedException {
+        status = text("installing", "PO Token Provider");
+        try {
+            ToolDistribution.installProvider();
+            Minecraft.getInstance().execute(() -> setProvider(true));
+        } catch (IOException | RuntimeException failed) {
+            status = text("failed", "PO Token Provider");
+        }
+    }
+
+    private static void setProvider(boolean enabled) {
+        ClientConfig.PO_TOKEN_PROVIDER.set(enabled);
+        ClientConfig.PO_TOKEN_PROVIDER.save();
+        status = Component.empty();
+    }
+
+    public static void configureProvider(URI page, List<String> command) {
+        if (ToolDistribution.AUTOMATIC && YouTubeSession.video(page) && providerEnabled()
+                && !ToolDistribution.configureProvider(command)) {
+            status = text("failed", "PO Token Provider");
         }
     }
 

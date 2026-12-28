@@ -17,7 +17,7 @@ public final class BroadcastOcclusion {
         Vec3 end = ear.add(direction.normalize().scale(MsMath.clamp(direction.length() - .9, 0, 96)));
         BlockState hit = firstObstacle(listener, ear, end);
         if (hit == null) return false;
-        if (!(hit.getBlock() instanceof BroadcastMastBlock || hit.getBlock() instanceof BroadcastBaseBlock)) return true;
+        if (!(hit.getBlock() instanceof BroadcastMastBlock)) return true;
         // A narrow pole can interrupt the centre ray while sound still reaches either side of it.
         Vec3 sideways = new Vec3(direction.z, 0, -direction.x).normalize();
         Vec3 offset = sideways.lengthSqr() == 0 ? new Vec3(.6, 0, 0) : sideways.scale(.6);

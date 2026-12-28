@@ -132,6 +132,14 @@ public class SpeakerBlock extends DirectionalBlock implements EntityBlock, Wrenc
             relay(level);
         }
 
+        /** Copies linked source, volume, and channel directly (e.g. when moving a tower head up). */
+        protected void copySettingsFrom(Entity other) {
+            this.source = other.source;
+            this.volume = other.volume;
+            this.channel = other.channel;
+            setChanged();
+        }
+
         public void tick(ServerLevel level) {
             if (Streams.relayDue(level)) {
                 relay(level);

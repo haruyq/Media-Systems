@@ -128,7 +128,7 @@ public final class MediaSystemsMod {
                 Floodlights.FLOODLIGHT_ITEM, Floodlights.STADIUM_LIGHT_ITEM, Floodlights.STREET_LIGHT_ITEM,
                 Floodlights.LIGHT_POLE_ITEM, LightingFeature.LIGHTING_CONSOLE_ITEM, LightingFeature.LIGHTING_MONITOR_ITEM));
         sections.put("broadcast", List.of(
-                BroadcastFeature.BASE_ITEM, BroadcastFeature.MAST_ITEM, BroadcastFeature.HORN_ITEM,
+                BroadcastFeature.MAST_ITEM, BroadcastFeature.HORN_ITEM,
                 BroadcastFeature.DIGITAL_HORN_ITEM, BroadcastFeature.ARRAY_ITEM,
                 RadioFeature.TRANSMITTER_ITEM, RadioFeature.MAST_ITEM, RadioFeature.ANTENNA_ITEM, BoomboxFeature.ITEM));
         sections.put("tools", List.of(

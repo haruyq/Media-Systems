@@ -237,6 +237,9 @@ public class BoomboxBlock extends HorizontalDirectionalBlock implements EntityBl
             this.disc = disc;
             signal = 1;
             lid = lastLid = lidOpen ? 1 : 0;
+            CompoundTag state = new CompoundTag();
+            state.putBoolean(KEYS.playing(), power && band == Band.CD && !lidOpen && !playlist().isEmpty());
+            transport.load(state, KEYS);
         }
 
         @Override

@@ -2,8 +2,6 @@ package org.haruyq.mediasystems.blocks.keyboard.a88mkii.client;
 
 import org.haruyq.mediasystems.platform.MsMath;
 
-import org.haruyq.mediasystems.client.PonderScenes;
-
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;

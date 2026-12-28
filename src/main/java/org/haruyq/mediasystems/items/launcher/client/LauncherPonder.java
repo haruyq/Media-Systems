@@ -53,13 +53,13 @@ public final class LauncherPonder {
         scene.idle(10);
         Vec3 shooter = util.vector().of(2.5, 2.4, 0.9);
 
-        say(scene, 130, shooter, "The Disc Launcher runs on up to four Battery Packs. Carry Battery Packs and press R to load them into its empty slots; spent batteries are consumed when they run flat. Shift+R takes the remaining ones out.");
+        say(scene, 145, shooter, "The Disc Launcher runs on up to four Battery Packs. Carry Battery Packs and press R to load them into its empty slots; spent batteries are consumed when they run flat. Shift+R takes the remaining ones out.");
 
         scene.overlay().showControls(shooter, Pointing.DOWN, 60).leftClick();
         scene.idle(10);
         stuckDisc(scene, hit);
         notes(scene, hit, 80);
-        say(scene, 110, shooter, "Hold left-click to fire. It fires the disc in your off hand, or else the first music disc, Custom Disc, DVD or Blu-ray you carry, and never uses it up. When its loaded batteries run flat, it loads spare ones you carry by itself.");
+        say(scene, 150, shooter, "Hold left-click to fire. It fires the disc in your off hand, or else the first music disc, Custom Disc, DVD, or Blu-ray you carry, without using it up. When loaded batteries run flat, spare ones load automatically.");
         say(scene, 130, hit, PonderPalette.GREEN, "A disc that hits a block sticks in it and plays its track from the start for everyone nearby. It stays until its track ends or a minute passes, and disappears if the block is removed.");
         Vec3 zombieAt = util.vector().of(0.8, 1, 2.3);
         scene.world().createEntity(level -> {
@@ -74,7 +74,7 @@ public final class LauncherPonder {
             return zombie;
         });
         scene.idle(10);
-        say(scene, 120, zombieAt.add(0, 1.7, 0), "A disc that hits a creature damages it, twice as much on a headshot, and plays stuck to it for up to ten seconds, or until its track ends or the creature dies. A shot that hits nothing disappears within five seconds.");
+        say(scene, 155, zombieAt.add(0, 1.7, 0), "A disc that hits a creature damages it, twice as much on a headshot, and plays stuck to it for up to ten seconds, or until its track ends or the creature dies. A shot that hits nothing disappears within five seconds.");
     }
 
     /** A launched disc stuck in the wall whose face is at {@code at}, that face toward the camera. */

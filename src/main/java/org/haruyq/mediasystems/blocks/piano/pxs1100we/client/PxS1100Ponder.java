@@ -120,7 +120,7 @@ final class PxS1100Ponder {
         scene.idle(35);
         link(scene, util, root, left, Channel.LEFT, quill);
         link(scene, util, root, right, Channel.RIGHT, quill);
-        say(scene, 110, util.vector().centerOf(left), "To play it through speakers, pick it with a Range Quill, then right-click each speaker: set one to the left channel and one to the right.");
+        say(scene, 115, util.vector().centerOf(left), "To play it through speakers, pick it with a Jukebox Range Quill, then right-click each speaker: set one to the left channel and one to the right.");
 
         Vec3 leftMouth = SpeakerBlock.mouth(left, Direction.NORTH);
         Vec3 rightMouth = SpeakerBlock.mouth(right, Direction.NORTH);

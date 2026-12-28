@@ -68,7 +68,7 @@ public final class VideoClient implements ClientFeature {
         BlockPos player = util.grid().at(2, 1, 2);
         Vec3 inAir = util.vector().of(2.5, 3, 2.5);
         scene.overlay().showControls(inAir, Pointing.DOWN, 50).rightClick().withItem(new ItemStack(DiscFeature.DVD.get()));
-        say(scene, 110, inAir, "Use a DVD or a Blu-ray in the air to write its playlist, one video link per row. The server checks every link before writing them.");
+        say(scene, 130, inAir, "Right-click in the air with a DVD or Blu-ray to write its playlist—one URL per row, or a YouTube playlist URL to fill it automatically. Only server-allowed hosts are accepted.");
         scene.overlay().showControls(inAir, Pointing.DOWN, 50).rightClick().withItem(new ItemStack(DiscFeature.BLU_RAY.get()));
         say(scene, 110, inAir, "A DVD holds 16 videos played at up to 480p, and a Blu-ray 64 at up to 1080p. Neither plays in a jukebox.");
 
@@ -80,20 +80,18 @@ public final class VideoClient implements ClientFeature {
                 .withItem(new ItemStack(DiscFeature.BLU_RAY.get()));
         say(scene, 110, util.vector().topOf(player), PonderPalette.GREEN, "Right-click a Blu-ray Player with either disc to play its videos one after another; it stops after the last. Right-click with an empty hand to take the disc out.");
 
-        scene.overlay().showControls(util.vector().topOf(player), Pointing.DOWN, 50).rightClick()
+        scene.overlay().showControls(util.vector().topOf(player), Pointing.DOWN, 50).rightClick().whileCTRL()
                 .withItem(PonderScenes.tuningWrench());
         say(scene, 100, util.vector().topOf(player), "Ctrl+right-click with a Tuning Wrench to set its volume. It turns its displays and its speakers up or down alike.");
 
         scene.overlay().showControls(util.vector().topOf(player), Pointing.DOWN, 50).rightClick().whileSneaking()
                 .withItem(new ItemStack(VideoFeature.REMOTE.get()));
-        say(scene, 110, util.vector().centerOf(player), "Shift+right-click it with a Remote to pair them. Use the Remote in the air for its buttons: previous, play/pause, stop, next, play a video by number, and volume.");
-        scene.overlay().showText(90)
+        say(scene, 120, util.vector().centerOf(player), "Sneak-right-click a Blu-ray Player or Hi-Fi Stack with a Remote to pair them. Right-click in the air with the Remote to control playback, tracks, and volume.");
+        scene.overlay().showText(95)
                 .pointAt(util.vector().centerOf(player))
                 .placeNearTarget()
-                .text("A Remote reaches its Blu-ray Player only within the server's range (64 blocks unless set otherwise).");
-        scene.idle(100);
-
-        say(scene, 90, util.vector().centerOf(player), "Hold the Tuning Wrench while looking at it to see which video it plays, and how loud.");
+                .text("A Remote reaches its paired device only within the server's configured range (64 blocks by default).");
+        scene.idle(105);
     }
 
     private static void equalizer(SceneBuilder builder, SceneBuildingUtil util) {
@@ -143,6 +141,7 @@ public final class VideoClient implements ClientFeature {
         slide(scene, second, 0, 8);
         scene.idle(100);
 
-        say(scene, 100, util.vector().centerOf(first), "Sneak to place a block on its top instead. Hold the Tuning Wrench while looking at it to see each band's gain.");
+        scene.overlay().showControls(util.vector().topOf(first), Pointing.DOWN, 40).rightClick().whileSneaking();
+        say(scene, 85, util.vector().topOf(first), "Sneak to place a block on its top instead.");
     }
 }

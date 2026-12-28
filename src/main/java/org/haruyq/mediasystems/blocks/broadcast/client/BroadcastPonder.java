@@ -47,6 +47,7 @@ public final class BroadcastPonder {
         scene.world().setBlock(base, BroadcastFeature.BASE.get().defaultBlockState(), false);
         scene.world().showSection(util.select().position(base), Direction.DOWN);
         scene.idle(15);
+        scene.overlay().showControls(util.vector().centerOf(base), Pointing.RIGHT, 40).rightClick();
         say(scene, 110, util.vector().centerOf(base), "A broadcast tower stands on a Broadcast Power Base. Right-click the base to turn power on or off.");
 
         for (int y = 1; y <= 2; y++) {

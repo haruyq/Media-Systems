@@ -623,7 +623,7 @@ public final class DjClient implements ClientFeature {
         scene.world().showSection(util.select().position(pos), Direction.DOWN);
         scene.idle(15);
         scene.overlay().showControls(top, Pointing.DOWN, 60).rightClick();
-        say(scene, 130, top, PonderPalette.GREEN, "Right-click it to open its screen. Press Host there and it becomes yours: it then stands as the DDJ-FLX4 plugged into your computer does, and follows the rekordbox 7 running there.");
+        say(scene, 135, top, PonderPalette.GREEN, "Right-click it to open its screen and press Host to claim it. It mirrors a real DDJ-FLX4 connected to your PC and tracks rekordbox 7 running there (Windows only).");
 
         scene.world().setBlock(behind, ScreenFeature.MONITOR.get().defaultBlockState().setValue(ScreenMonitorBlock.FACING, Direction.NORTH), false);
         scene.world().showSection(util.select().position(behind), Direction.DOWN);
@@ -634,6 +634,7 @@ public final class DjClient implements ClientFeature {
         say(scene, 130, top, "Link speakers to it as to any player. They play what your rekordbox plays to everyone near, sent directly from your computer.");
 
         scene.overlay().showControls(top, Pointing.DOWN, 60).rightClick();
-        say(scene, 130, top, "Anyone near can work its controls on its screen, which reaches your rekordbox through a virtual MIDI port. A control your own DDJ-FLX4 has just moved stays as that set it.");
+        say(scene, 115, top, "Anyone nearby can operate its controls on screen. A control your own DDJ-FLX4 has just moved stays as that set it.");
+        say(scene, 135, top, "To forward on-screen controls to rekordbox, use a virtual MIDI port and import the mapping file written into the game's media_systems folder into rekordbox's MIDI settings.");
     }
 }

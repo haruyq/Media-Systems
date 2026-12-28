@@ -54,12 +54,12 @@ public final class WearablePonder {
         scene.idle(10);
 
         scene.overlay().showControls(stage, Pointing.DOWN, 60).rightClick();
-        say(scene, 130, stage, "Right-click with the CASINO Keytar in the main hand to play it. Anywhere in the inventory it hangs on its strap, and held in the main hand it swings round to the front.");
+        say(scene, 130, stage, "Right-click with the CASINO Keytar in the main hand to play it. Anywhere in the inventory it hangs on its strap, and held in the main hand it swings around to the front.");
         hold(scene, player, melodica);
         scene.overlay().showControls(stage, Pointing.DOWN, 60).rightClick();
         say(scene, 110, stage, "The Melodica plays from either hand, and is raised to the lips while it is played. It does not open while a CASINO Keytar is in the main hand.");
         say(scene, 120, stage, "Both are played with the mouse, the computer keys Z to M and Q to P, or a MIDI keyboard. The left and right arrow keys shift the octave.");
-        say(scene, 130, stage, "The Melodica plays at full breath. The Breath slider on its screen, or MIDI CC2 from a breath controller, sets how hard the player blows. The CASINO Keytar has eight tones, a pitch-bend slider, and Space as its sustain pedal instead.");
+        say(scene, 130, stage, "On the Melodica, use the Breath slider or MIDI CC2 from a breath controller to adjust how hard you blow. The CASINO Keytar has eight tones, a pitch-bend slider, and Space as its sustain pedal.");
         notes(scene, stage, 80);
         hold(scene, player, keytar);
         say(scene, 100, stage, PonderPalette.GREEN, "The sound comes from the player playing it, and players nearby hear it too. No speakers are needed.");

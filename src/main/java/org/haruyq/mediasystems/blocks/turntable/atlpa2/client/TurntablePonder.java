@@ -59,17 +59,18 @@ final class TurntablePonder {
         scene.overlay().showControls(platter, Pointing.DOWN, 40).rightClick().withItem(disc);
         scene.idle(15);
         arrange(scene, pos, disc, false, false, Speed.RPM_33, true, true, 0);
-        say(scene, 130, platter, "With the arm on its rest, right-click the platter with a music disc or a Custom Disc to put the record on. An empty hand takes it off again. Speakers linked to the turntable with a Jukebox Range Quill play a Custom Disc with it.");
+        say(scene, 165, platter, "With the arm on its rest, right-click the platter with a music disc or a Custom Disc to put the record on. An empty hand takes it off again. Speakers linked to the turntable with a Jukebox Range Quill play a Custom Disc with it.");
 
         Vec3 power = point(pos, TurntableLayout.KEYS[0][0], TurntableLayout.UNIT_TOP, TurntableLayout.UNIT_Z1 - .3);
         Vec3 start = point(pos, TurntableLayout.KEYS[3][0], TurntableLayout.UNIT_TOP, TurntableLayout.UNIT_Z1 - .3);
-        scene.overlay().showControls(power, Pointing.DOWN, 30).rightClick();
+        scene.overlay().showControls(power, Pointing.DOWN, 20).rightClick();
         scene.idle(10);
         arrange(scene, pos, disc, true, false, Speed.RPM_33, true, true, 0);
-        scene.overlay().showControls(start, Pointing.DOWN, 30).rightClick();
+        scene.idle(12);
+        scene.overlay().showControls(start, Pointing.DOWN, 25).rightClick();
         scene.idle(10);
         arrange(scene, pos, disc, true, true, Speed.RPM_33, true, true, 0);
-        say(scene, 150, start, "The control unit in front: POWER, then 33 or 45 for the speed, and START/STOP turns the platter. Music discs are LPs, cut at 33; at 45 they play fast and high. A Custom Disc plays at its own speed.");
+        say(scene, 165, start, "The control unit in front: POWER, then 33 or 45 for the speed, and START/STOP turns the platter. Music discs are LPs, cut at 33; at 45 they play fast and high. A Custom Disc plays at its own speed.");
 
         Vec3 arm = point(pos, TurntableLayout.PIVOT_X, TurntableLayout.PIVOT_Y + .25, 9);
         scene.overlay().showControls(arm, Pointing.DOWN, 30).rightClick();
@@ -79,7 +80,7 @@ final class TurntablePonder {
         say(scene, 150, arm, "Right-click the tonearm to take it off its rest and set the needle down in the record's first groove: the record plays while the platter turns. Right-click it again to put it back on its rest.");
 
         Vec3 lever = point(pos, 15, TurntableLayout.CUE_Y + .25, 6.8);
-        scene.overlay().showControls(lever, Pointing.RIGHT, 30).rightClick();
+        scene.overlay().showControls(lever, Pointing.LEFT, 30).rightClick();
         scene.idle(10);
         arrange(scene, pos, disc, true, true, Speed.RPM_33, false, true, 4);
         say(scene, 120, lever, "Right-click the lift lever to raise the needle: the record stops, the arm staying where it is. Right-click it again to set the needle down there.");

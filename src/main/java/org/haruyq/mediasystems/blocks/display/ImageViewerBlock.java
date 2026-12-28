@@ -12,7 +12,9 @@ import org.haruyq.mediasystems.platform.MsNetwork;
 
 import org.haruyq.mediasystems.MediaSystems;
 import org.haruyq.mediasystems.Reach;
+import org.haruyq.mediasystems.SableCompat;
 import org.haruyq.mediasystems.client.TextPromptScreen;
+import org.haruyq.mediasystems.lighting.LightingFeature;
 import org.haruyq.mediasystems.stream.StreamPackets;
 import org.haruyq.mediasystems.stream.UrlPolicy;
 
@@ -46,8 +48,9 @@ import org.haruyq.mediasystems.platform.MsTags;
 
 /**
  * A picture on a wall, like WaterMedia's images in WaterFrames' frames: a display (same size and quill) that shows
- * an image from a link instead of a Blu-ray player's video, see-through where the image is. Right-click it with a
- * wrench to change the link; Shift+right-click with the Tuning Wrench takes its frame (the black panel) away or puts it back.
+ * an image from a link instead of a Blu-ray player's video, see-through where the image is. Ctrl+right-click with
+ * the Tuning Wrench (or right-click with a wrench item) changes the link; Shift+right-click with the Tuning Wrench
+ * takes its frame (the black panel) away or puts it back.
  */
 public class ImageViewerBlock extends DisplayBlock {
 //? if >=1.21 {
@@ -74,6 +77,11 @@ public class ImageViewerBlock extends DisplayBlock {
         builder.add(FRAMED);
     }
 
+    static void openUrlPrompt(Entity viewer) {
+        TextPromptScreen.open("media_systems.screen.image", viewer.image(), UrlPolicy.MAX_LENGTH,
+                value -> MsNetwork.sendToServer(new SetImage(viewer.getBlockPos(), value)));
+    }
+
     //? if >=1.21 {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
@@ -82,8 +90,7 @@ public class ImageViewerBlock extends DisplayBlock {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         if (level.isClientSide && level.getBlockEntity(anchor(level, pos)) instanceof Entity viewer) {
-            TextPromptScreen.open("media_systems.screen.image", viewer.image(), UrlPolicy.MAX_LENGTH,
-                    value -> MsNetwork.sendToServer(new SetImage(viewer.getBlockPos(), value)));
+            openUrlPrompt(viewer);
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
     }
@@ -96,8 +103,7 @@ public class ImageViewerBlock extends DisplayBlock {
             return net.minecraft.world.InteractionResult.PASS;
         }
         if (level.isClientSide && level.getBlockEntity(anchor(level, pos)) instanceof Entity viewer) {
-            TextPromptScreen.open("media_systems.screen.image", viewer.image(), UrlPolicy.MAX_LENGTH,
-                    value -> MsNetwork.sendToServer(new SetImage(viewer.getBlockPos(), value)));
+            openUrlPrompt(viewer);
         }
         return net.minecraft.world.InteractionResult.sidedSuccess(level.isClientSide);
     }*/
@@ -187,11 +193,17 @@ public class ImageViewerBlock extends DisplayBlock {
         }
     }
 
-    /** A wrench holder set an image viewer's link (empty clears it); only to a host the server allows. */
+    /** A Tuning Wrench (or other wrench) holder set an image viewer's link (empty clears it); only to a host the server allows. */
     static void setImage(ServerPlayer player, SetImage payload) {
         BlockPos pos = payload.viewer();
-        Entity viewer = ScreenEntity.near(player, pos, Reach.HAND, Entity.class);
-        if (!player.isHolding(stack -> stack.is(MsTags.Items.TOOLS_WRENCH)) || viewer == null) {
+        boolean tuningWrench = player.isHolding(stack -> stack.is(LightingFeature.LIGHTING_LINK.get()));
+        boolean otherWrench = player.isHolding(stack -> stack.is(MsTags.Items.TOOLS_WRENCH));
+        if ((!tuningWrench && !otherWrench) || !player.mayBuild()
+                || !SableCompat.mayInteract(player.level(), player, pos)) {
+            return;
+        }
+        Entity viewer = ScreenEntity.near(player, pos, tuningWrench ? Reach.WRENCH_ALLOWED : Reach.HAND, Entity.class);
+        if (viewer == null) {
             return;
         }
         String url = payload.url().trim();

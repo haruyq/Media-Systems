@@ -49,41 +49,45 @@ public final class DisplayClient implements ClientFeature {
         scene.world().showSection(wall, Direction.DOWN);
         scene.idle(10);
         BlockPos display = util.grid().at(3, 1, 2);
-        Vec3 picture = util.vector().of(2.5, 1.85, 2.9);
+        Vec3 panelFront = util.vector().of(3.5, 1.5, 2.9375);
+        Vec3 picture = util.vector().of(2.5, 1.85, 2.9375);
+        AABB oneCell = new AABB(3, 1, 2.9375, 4, 2, 3);
+        AABB widePanel = new AABB(1, 1, 2.9375, 4, 1 + 27 / 16.0, 3);
         scene.world().setBlock(display, DisplayFeature.DISPLAY.get().defaultBlockState()
                 .setValue(DisplayBlock.FACING, Direction.NORTH), false);
         scene.world().showSection(util.select().position(display), Direction.DOWN);
         scene.idle(15);
-        say(scene, 90, util.vector().centerOf(display), "A Display goes on the side of a wall, where it shows a Blu-ray Player's video.");
+        say(scene, 95, panelFront, "A Display goes on the side of a wall, where it shows video from a Blu-ray Player or Hi-Fi Stack.");
 
         BlockPos player = util.grid().at(0, 1, 0);
         scene.world().setBlock(player, VideoFeature.VIDEO_PLAYER.get().defaultBlockState()
                 .setValue(VideoPlayerBlock.FACING, Direction.NORTH), false);
         scene.world().showSection(util.select().position(player), Direction.DOWN);
         scene.idle(15);
-        ItemStack wrench = new ItemStack(LightingFeature.LIGHTING_LINK.get());
+        ItemStack wrench = PonderScenes.tuningWrench();
         scene.overlay().showControls(util.vector().topOf(player), Pointing.DOWN, 30).rightClick().withItem(wrench);
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, player, new AABB(player), 140);
         scene.idle(35);
-        scene.overlay().showControls(util.vector().centerOf(display), Pointing.DOWN, 30).rightClick().withItem(wrench);
-        say(scene, 110, util.vector().centerOf(display), PonderPalette.GREEN, "Hold a Tuning Wrench, right-click a Blu-ray Player to pick it, then right-click displays to link them; Shift+right-click a display to unlink it. Any number of displays can show one player.");
+        scene.overlay().showControls(panelFront, Pointing.RIGHT, 30).rightClick().withItem(wrench);
+        say(scene, 125, panelFront, PonderPalette.GREEN, "With a Tuning Wrench, right-click a Blu-ray Player or Hi-Fi Stack to pick it, then right-click Displays to link them. Sneak-right-click a Display to unlink it.");
 
-        scene.overlay().showControls(util.vector().centerOf(display), Pointing.DOWN, 30).rightClick().withItem(wrench);
-        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, display, new AABB(display), 60);
+        scene.overlay().showControls(panelFront, Pointing.RIGHT, 30).rightClick().withItem(wrench);
+        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, display, oneCell, 45);
         scene.idle(35);
-        scene.overlay().showControls(util.vector().centerOf(display), Pointing.DOWN, 40).scroll().withItem(wrench);
+        scene.overlay().showControls(panelFront, Pointing.RIGHT, 40).scroll().withItem(wrench);
         scene.idle(10);
         scene.world().modifyBlockEntity(display, DisplayBlock.Entity.class, entity -> entity.resize(3 * DisplayBlock.UNIT,
                 (int) Math.round(3 * DisplayBlock.UNIT / DisplayBlock.Ratio.WIDE.value), DisplayBlock.Ratio.WIDE));
-        say(scene, 110, picture, "Right-click a display with the wrench to select it, then scroll to make it a block wider or narrower (a sixteenth with Shift). It grows right and up, and its height follows its ratio. Right-click again to clear the selection.");
+        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, display, widePanel, 135);
+        say(scene, 135, picture, "Right-click a Display with the Tuning Wrench to select it, then scroll to resize by a block (or a sixteenth with Shift). It grows right and up; right-click again to deselect.");
 
         scene.overlay().showControls(picture, Pointing.DOWN, 40).scroll().whileCTRL().withItem(wrench);
         say(scene, 110, picture, "Ctrl+scroll steps through the ratios: free, 16:9, 4:3, 21:9, 1:1, and the video's own. Alt+scroll sets the height alone.");
 
         scene.overlay().showControls(picture, Pointing.DOWN, 40).rightClick().whileCTRL().withItem(wrench);
-        say(scene, 110, picture, "Ctrl+right-click it for its lighting: Cinematic glows on the wall around it, Ambient lights the room in front of it in the video's colours.");
+        say(scene, 110, picture, "Ctrl+right-click it for its lighting: Cinematic glows on the wall around it, Ambient lights the room in front of it in the video's colors.");
 
-        say(scene, 110, picture, PonderPalette.GREEN, "Its sound comes from the middle of the picture, at the player's volume. While a speaker plays that Blu-ray Player, only the speakers are heard.");
+        say(scene, 110, picture, PonderPalette.GREEN, "Its sound comes from the middle of the picture, at the player's volume. While speakers are linked to that source, only the speakers are heard.");
     }
 
     private static void imageViewer(SceneBuilder builder, SceneBuildingUtil util) {
@@ -95,34 +99,35 @@ public final class DisplayClient implements ClientFeature {
         scene.world().showSection(wall, Direction.DOWN);
         scene.idle(10);
         BlockPos viewer = util.grid().at(3, 1, 2);
-        Vec3 picture = util.vector().of(2.5, 1.85, 2.9);
+        Vec3 panelFront = util.vector().of(3.5, 1.5, 2.9375);
+        Vec3 picture = util.vector().of(2.5, 1.85, 2.9375);
+        AABB oneCell = new AABB(3, 1, 2.9375, 4, 2, 3);
+        AABB widePanel = new AABB(1, 1, 2.9375, 4, 1 + 27 / 16.0, 3);
         scene.world().setBlock(viewer, DisplayFeature.IMAGE_VIEWER.get().defaultBlockState()
                 .setValue(ImageViewerBlock.FACING, Direction.NORTH), false);
         scene.world().showSection(util.select().position(viewer), Direction.DOWN);
         scene.idle(15);
-        say(scene, 90, util.vector().centerOf(viewer), "An Image Viewer goes on the side of a wall like a Display, and shows a picture from a link.");
+        say(scene, 90, panelFront, "An Image Viewer goes on the side of a wall like a Display, and shows a picture from a link.");
 
-        scene.overlay().showControls(util.vector().centerOf(viewer), Pointing.DOWN, 40).rightClick()
-                .withItem(PonderScenes.tuningWrench());
-        say(scene, 120, util.vector().centerOf(viewer), "Right-click it with a Wrench to type the image's link: a PNG, JPEG, GIF (its first frame) or BMP, from a site the server allows. Each player's game downloads it.");
+        ItemStack wrench = PonderScenes.tuningWrench();
+        scene.overlay().showControls(panelFront, Pointing.RIGHT, 40).rightClick().whileCTRL()
+                .withItem(wrench);
+        say(scene, 125, panelFront, "Ctrl+right-click it with a Tuning Wrench to enter the image's URL: a PNG, JPEG, GIF (its first frame), or BMP from a server-allowed host. Each player's game downloads it.");
 
-        ItemStack wrench = new ItemStack(LightingFeature.LIGHTING_LINK.get());
-        scene.overlay().showControls(util.vector().centerOf(viewer), Pointing.DOWN, 30).rightClick().withItem(wrench);
-        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, viewer, new AABB(viewer), 60);
+        scene.overlay().showControls(panelFront, Pointing.RIGHT, 30).rightClick().withItem(wrench);
+        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, viewer, oneCell, 45);
         scene.idle(35);
-        scene.overlay().showControls(util.vector().centerOf(viewer), Pointing.DOWN, 40).scroll().withItem(wrench);
+        scene.overlay().showControls(panelFront, Pointing.RIGHT, 40).scroll().withItem(wrench);
         scene.idle(10);
         scene.world().modifyBlockEntity(viewer, ImageViewerBlock.Entity.class, entity -> entity.resize(3 * DisplayBlock.UNIT,
                 (int) Math.round(3 * DisplayBlock.UNIT / DisplayBlock.Ratio.WIDE.value), DisplayBlock.Ratio.WIDE));
-        say(scene, 120, picture, "Right-click it with a Tuning Wrench to select it and size it just like a display. The last ratio Ctrl+scroll steps to is the image's own.");
+        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, viewer, widePanel, 120);
+        say(scene, 120, picture, "Right-click it with a Tuning Wrench to select and resize it just like a Display. The last ratio Ctrl+scroll cycles to is the image's own.");
 
-        scene.overlay().showControls(util.vector().centerOf(viewer), Pointing.DOWN, 40).rightClick().whileSneaking().withItem(wrench);
+        scene.overlay().showControls(picture, Pointing.DOWN, 40).rightClick().whileSneaking().withItem(wrench);
         scene.idle(10);
         scene.world().cycleBlockProperty(viewer, ImageViewerBlock.FRAMED);
-        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, viewer,
-                new AABB(1, 1, 2.9, 4, 2 + 11 / 16.0, 3), 120);
-        say(scene, 120, picture, PonderPalette.GREEN, "Shift+right-click it with the wrench to take its frame away: only the picture is left, and the wall shows through where the image is transparent. Shift+right-click again to put the frame back.");
-
-        say(scene, 90, picture, "Hold the Tuning Wrench while looking at it to see its link and size.");
+        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, viewer, widePanel, 120);
+        say(scene, 120, picture, PonderPalette.GREEN, "Sneak-right-click it with the Tuning Wrench to toggle its frame. Without the frame, transparent parts of the image let the wall show through.");
     }
 }

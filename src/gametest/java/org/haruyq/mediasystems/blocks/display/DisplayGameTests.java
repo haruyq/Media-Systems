@@ -246,6 +246,34 @@ public class DisplayGameTests {
         test.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void tuningWrenchSetsAndClearsImageViewerUrl(GameTestHelper test) {
+        var level = test.getLevel();
+        BlockPos viewerPos = test.absolutePos(new BlockPos(3, 2, 3));
+        level.setBlockAndUpdate(viewerPos, DisplayFeature.IMAGE_VIEWER.get().defaultBlockState()
+                .setValue(DisplayBlock.FACING, Direction.NORTH));
+        var viewer = (ImageViewerBlock.Entity) level.getBlockEntity(viewerPos);
+        ServerPlayer player = FakePlayerFactory.getMinecraft(level);
+        ItemStack wrench = new ItemStack(LightingFeature.LIGHTING_LINK.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, wrench);
+        String url = "https://cdn.discordapp.com/attachments/1/2/test.png";
+        try {
+            player.setPos(Vec3.atCenterOf(viewerPos.north(19)));
+            ImageViewerBlock.setImage(player, new ImageViewerBlock.SetImage(viewerPos, url));
+            test.assertTrue(viewer.image().isEmpty(), "past wrench reach, setting an image URL is ignored");
+
+            player.setPos(Vec3.atCenterOf(viewerPos.north(2)));
+            ImageViewerBlock.setImage(player, new ImageViewerBlock.SetImage(viewerPos, url));
+            test.assertTrue(url.equals(viewer.image()), "within wrench reach, Tuning Wrench sets an allowed image URL");
+
+            ImageViewerBlock.setImage(player, new ImageViewerBlock.SetImage(viewerPos, ""));
+            test.assertTrue(viewer.image().isEmpty(), "an empty URL clears the image viewer");
+        } finally {
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        }
+        test.succeed();
+    }
+
     private static boolean isPart(GameTestHelper test, BlockPos pos) {
         var state = test.getLevel().getBlockState(pos);
         return state.is(DisplayFeature.DISPLAY.get()) && state.getValue(DisplayBlock.PART);

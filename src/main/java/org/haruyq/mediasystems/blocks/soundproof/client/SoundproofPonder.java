@@ -46,8 +46,6 @@ public final class SoundproofPonder {
     /** A speaker west of a three-high stone wall (x 2), a listener east of it. */
     private static void walls(SceneBuilder builder, SceneBuildingUtil util) {
         SceneBuilder scene = plate(builder, "soundproofing", "Soundproofing a Wall");
-        // The borrowed schematic's hidden whistle, tank and campfire go.
-        scene.world().setBlocks(util.select().fromTo(0, 1, 0, 4, 7, 4), Blocks.AIR.defaultBlockState(), false);
         BlockPos speaker = util.grid().at(0, 1, 2);
         scene.world().setBlock(speaker, AudioFeature.SPEAKER.get().defaultBlockState()
                 .setValue(BlockStateProperties.FACING, Direction.EAST), false);
@@ -61,14 +59,14 @@ public final class SoundproofPonder {
         Vec3 face = util.vector().blockSurface(wall, Direction.WEST);
 
         notes(scene, mouth, 120);
-        say(scene, 120, face, "Sound from this mod's speakers, instruments and players is quieter for each soundproofing layer on the straight line between it and the listener. A plain block is no such layer.");
+        say(scene, 120, face, "Sound from this mod's speakers, instruments, and players drops sharply for each soundproofing layer between it and the listener—much more than an ordinary wall.");
 
         ItemStack sheet = new ItemStack(SoundproofFeature.SHEET.get());
         scene.overlay().showControls(face, Pointing.LEFT, 40).rightClick().withItem(sheet);
         scene.idle(10);
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, wall,
                 org.haruyq.mediasystems.platform.MsCompat.encapsulatingFullBlocks(util.grid().at(2, 1, 0), util.grid().at(2, 3, 4)), 120);
-        say(scene, 120, face, "Right-click a full block with a Sound Insulation Sheet to put the sheet into it. The block looks the same, and it now lets through a quarter of the sound.");
+        say(scene, 130, face, "Right-click a full block with a Sound Insulation Sheet to embed it inside. The block looks the same, while adding a heavy soundproofing layer that blocks sound and dampens echoes.");
         say(scene, 120, face, "Holding a sheet outlines the blocks nearby that have one. Right-click such a block with a sheet to take it out again; breaking the block drops it.");
 
         BlockState panel = SoundproofFeature.PANEL.get().against(Direction.EAST);
@@ -80,23 +78,22 @@ public final class SoundproofPonder {
         }
         scene.world().showSection(util.select().fromTo(1, 1, 0, 1, 3, 4), Direction.EAST);
         scene.idle(15);
-        say(scene, 130, face, "An Acoustic Foam Panel goes on a wall, floor or ceiling, and is a layer too. Layers add up: through a panel and a sheeted block, a sixteenth gets through.");
+        say(scene, 130, face, "An Acoustic Foam Panel goes on a wall, floor, or ceiling, adding another soundproofing layer and absorbing echoes. Layers stack when you combine panels with sheeted blocks.");
 
         BlockPos turned = util.grid().at(1, 2, 2);
-        Vec3 front = util.vector().blockSurface(turned, Direction.WEST);
+        Vec3 front = util.vector().of(turned.getX() + 13 / 16.0, turned.getY() + 0.5, turned.getZ() + 0.5);
         scene.overlay().showControls(front, Pointing.LEFT, 40).rightClick().withItem(PonderScenes.tuningWrench());
         scene.idle(10);
         scene.world().modifyBlock(turned, state -> state.cycle(AcousticPanelBlock.CROSS), false);
-        say(scene, 110, front, "Panels put side by side alternate their wedges. Right-click one with a Wrench to turn its wedges the other way.");
+        say(scene, 110, front, "Panels put side by side alternate their wedges. Right-click one with a Tuning Wrench to turn its wedges the other way.");
 
         notes(scene, mouth, 100);
-        say(scene, 110, face, PonderPalette.GREEN, "Sound that goes around a soundproofed wall, through an opening or a plain block, is not soundproofed: close every way through.");
+        say(scene, 110, face, PonderPalette.GREEN, "Sound that leaks around a soundproofed wall through an opening or an untreated block still gets through: seal every path.");
     }
 
     /** Doors in a white wall along z 2, seen from the north, their leaves on that side. */
     private static void doors(SceneBuilder builder, SceneBuildingUtil util) {
         SceneBuilder scene = plate(builder, "soundproof_doors", "Soundproof Doors");
-        scene.world().setBlocks(util.select().fromTo(0, 1, 0, 4, 7, 4), Blocks.AIR.defaultBlockState(), false);
         scene.world().setBlocks(util.select().fromTo(0, 1, 2, 4, 3, 2), Blocks.WHITE_CONCRETE.defaultBlockState(), false);
         BlockPos normal = util.grid().at(1, 1, 2);
         BlockPos glass = util.grid().at(3, 1, 2);
@@ -107,7 +104,7 @@ public final class SoundproofPonder {
 
         Vec3 normalFront = util.vector().blockSurface(normal.above(), Direction.NORTH);
         Vec3 glassFront = util.vector().blockSurface(glass.above(), Direction.NORTH);
-        say(scene, 120, normalFront, "Soundproof doors are layers while closed: this mod's sounds that cross a closed door get through at a quarter. Open, they let it all through.");
+        say(scene, 120, normalFront, "Soundproof doors act as a heavy soundproofing layer while closed, strongly blocking this mod's sounds. Open, they let sound pass straight through.");
 
         scene.overlay().showControls(normalFront, Pointing.DOWN, 30).rightClick();
         scene.idle(10);
@@ -136,20 +133,18 @@ public final class SoundproofPonder {
         open(scene, sliding, true);
         scene.idle(10);
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, sliding, new AABB(util.grid().at(1, 1, 1)).expandTowards(0, 1, 0), 120);
-        say(scene, 120, slidingFront, "A Soundproof Sliding Door hangs on a rail in front of its wall and slides to its hinge side, in front of the block beside it. Keep the space in front of that block free.");
+        say(scene, 125, slidingFront, "A Soundproof Sliding Door hangs on a rail in front of its wall and slides sideways in front of the adjacent block depending on placement. Keep the space in front of that block clear.");
         open(scene, sliding, false);
         scene.idle(15);
 
         Vec3 meeting = util.vector().blockSurface(right.above(), Direction.NORTH).add(.4, 0, 0);
         scene.overlay().showControls(meeting, Pointing.DOWN, 30).rightClick();
         scene.idle(10);
-        open(scene, left, true);
-        open(scene, right, true);
+        openPair(scene, left, right, true);
         say(scene, 120, meeting, "A Soundproof Double Door puts both its leaves at once, and needs room for the second beside the first. Opening either leaf opens both.");
-        open(scene, left, false);
-        open(scene, right, false);
+        openPair(scene, left, right, false);
         scene.idle(20);
-        say(scene, 120, slidingFront, PonderPalette.GREEN, "A door keeps sound in only as well as its wall does: sound through the plain blocks beside it is not soundproofed. Put Sound Insulation Sheets into them.");
+        say(scene, 120, slidingFront, PonderPalette.GREEN, "A door keeps sound in only as well as its wall does: sound still leaks through untreated blocks beside it. Put Sound Insulation Sheets into them.");
     }
 
     private static void door(SceneBuilder scene, BlockPos pos, Block block, DoorHingeSide hinge) {
@@ -159,8 +154,18 @@ public final class SoundproofPonder {
     }
 
     private static void open(SceneBuilder scene, BlockPos pos, boolean open) {
+        setOpen(scene, pos, open);
+        scene.idle(20);
+    }
+
+    private static void openPair(SceneBuilder scene, BlockPos first, BlockPos second, boolean open) {
+        setOpen(scene, first, open);
+        setOpen(scene, second, open);
+        scene.idle(20);
+    }
+
+    private static void setOpen(SceneBuilder scene, BlockPos pos, boolean open) {
         scene.world().modifyBlock(pos, state -> state.setValue(DoorBlock.OPEN, open), false);
         scene.world().modifyBlock(pos.above(), state -> state.setValue(DoorBlock.OPEN, open), false);
-        scene.idle(20);
     }
 }

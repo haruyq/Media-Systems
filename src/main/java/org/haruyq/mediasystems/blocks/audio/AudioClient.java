@@ -81,6 +81,11 @@ public final class AudioClient implements ClientFeature {
         }
         say(scene, 90, util.vector().centerOf(halfPos), "A Speaker Half Layer grows on the half that is clicked, so the two halves of its block can differ in depth.");
 
+        scene.overlay().showControls(util.vector().topOf(halfPos), Pointing.DOWN, 30).rightClick()
+                .withItem(new ItemStack(AudioFeature.RANGE_QUILL.get()));
+        scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, halfPos, new AABB(halfPos), 45);
+        scene.idle(20);
+
         scene.world().setBlock(halfPos.above(), half.setValue(SpeakerHalfLayerBlock.NEGATIVE, 7)
                 .setValue(SpeakerHalfLayerBlock.POSITIVE, 8), false);
         scene.world().showSection(util.select().position(halfPos.above()), Direction.DOWN);
@@ -95,8 +100,6 @@ public final class AudioClient implements ClientFeature {
         scene.idle(15);
         say(scene, 100, util.vector().blockSurface(halfPos.south().above(), Direction.WEST), "A Speaker Cabinet behind them is their body. It makes no sound, and their rows run on along its sides.");
 
-        scene.overlay().showControls(util.vector().topOf(halfPos.above()), Pointing.DOWN, 30).rightClick()
-                .withItem(new ItemStack(AudioFeature.RANGE_QUILL.get()));
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, halfPos,
                 new AABB(halfPos).expandTowards(0, 1, 0), 100);
         say(scene, 100, util.vector().centerOf(halfPos.above()), PonderPalette.GREEN, "A shape placed against a linked speaker plays what that speaker plays, so a stack is linked once.");
@@ -113,14 +116,15 @@ public final class AudioClient implements ClientFeature {
                 .withItem(PonderScenes.tuningWrench());
         scene.idle(10);
         scene.world().setBlock(layerPos, layer.setValue(SpeakerLayerBlock.LAYERS, 5), false);
-        say(scene, 80, util.vector().centerOf(layerPos), "Sneak and right-click with a Wrench to take a layer back.");
+        say(scene, 80, util.vector().centerOf(layerPos), "Sneak-right-click with a Tuning Wrench to take a layer back.");
 
-        scene.overlay().showControls(util.vector().topOf(layerPos), Pointing.DOWN, 40).rightClick()
+        Vec3 layerFront = util.vector().centerOf(layerPos).add(0, 0, -0.125);
+        scene.overlay().showControls(layerFront, Pointing.RIGHT, 40).rightClick()
                 .withItem(PonderScenes.tuningWrench());
         scene.idle(10);
         scene.world().setBlock(layerPos, layer.setValue(SpeakerLayerBlock.LAYERS, 5)
                 .setValue(SpeakerLayerBlock.GRILLE, CubeSpeakerBlock.Grille.PANEL), false);
-        say(scene, 90, util.vector().topOf(layerPos), "A Wrench on a layer's front or back changes its grille to a cloth panel, and back.");
+        say(scene, 130, layerFront, "Right-click a layer's front or back with a Tuning Wrench to switch its grille between framed cloth and a cloth panel. On a Speaker Cabinet, it changes how its rows split.");
     }
 
     /** Where the point (x, z) of the panel of the mixer at {@code mixer}, its front to the north, is in a scene. */
@@ -163,7 +167,7 @@ public final class AudioClient implements ClientFeature {
                     nbt -> nbt.putLong(key, source.asLong()));
             scene.idle(20);
         }
-        say(scene, 110, onPanel(mixer, 4.5f, 9), "With the Range Quill, pick a source, then right-click a channel of the mixer to plug it in. Its lamp lights. Doing the same again unplugs it.");
+        say(scene, 110, onPanel(mixer, 4.5f, 9), "With the Jukebox Range Quill, pick a source, then right-click a channel of the mixer to plug it in. Its lamp lights. Doing the same again unplugs it.");
 
         BlockPos speaker = util.grid().at(4, 1, 4);
         scene.world().setBlock(speaker, AudioFeature.SPEAKER.get().defaultBlockState()
@@ -188,8 +192,8 @@ public final class AudioClient implements ClientFeature {
                     nbt -> nbt.putFloat("Fader0", position));
             scene.idle(1);
         }
-        say(scene, 120, onPanel(mixer, 2.5f, 9), "Point at a fader, hold right-click and look along it: the knob follows, and everyone hears it at once. A channel's fader sets how loud its source is, the master's how loud they all are.");
-        say(scene, 90, onPanel(mixer, 24, 9), "The meter beside each fader shows what its channel passes on, and the master's what the mixer does, to whoever hears it.");
+        say(scene, 135, onPanel(mixer, 2.5f, 9), "Point at a fader, hold right-click and look along it: the knob follows, and everyone hears it at once. A channel's fader sets how loud its source is, the master's how loud they all are.");
+        say(scene, 95, onPanel(mixer, 24, 9), "The meter beside each fader shows that channel's output, and the master meter shows the mixer's combined output.");
 
         BlockPos extension = mixer.east(2);
         scene.world().setBlock(extension, facingCamera, false);
@@ -208,7 +212,9 @@ public final class AudioClient implements ClientFeature {
         scene.idle(15);
 
         ItemStack disc = new ItemStack(AudioFeature.CUSTOM_DISC.get());
-        say(scene, 80, util.vector().topOf(jukebox), "Use a Custom Disc in the air to write a YouTube or Discord link onto it. The server checks that the link plays before writing it.");
+        Vec3 inAir = util.vector().of(2.5, 2.8, 2.5);
+        scene.overlay().showControls(inAir, Pointing.DOWN, 45).rightClick().withItem(disc);
+        say(scene, 110, inAir, "Right-click in the air with a Custom Disc to write a media URL onto it (such as YouTube or Discord, from a host the server allows).");
 
         scene.overlay().showControls(util.vector().topOf(jukebox), Pointing.DOWN, 40).rightClick().withItem(disc);
         scene.idle(10);
@@ -218,12 +224,12 @@ public final class AudioClient implements ClientFeature {
 
         ItemStack quill = new ItemStack(AudioFeature.RANGE_QUILL.get());
         scene.overlay().showControls(util.vector().topOf(jukebox), Pointing.DOWN, 40).rightClick().withItem(quill);
-        scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, jukebox, new AABB(jukebox), 200);
+        scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, jukebox, new AABB(jukebox), 320);
         say(scene, 80, util.vector().centerOf(jukebox), "To limit who hears it, right-click the jukebox with a Jukebox Range Quill to pick it.");
 
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, "range",
-                new AABB(Vec3.ZERO, new Vec3(5, 3, 5)), 120);
-        say(scene, 110, util.vector().of(5, 2, 0), PonderPalette.GREEN, "Then select two corners like with the Schematic and Quill, and right-click again to set the volume. Only players inside the range hear it.");
+                new AABB(new Vec3(0, 1, 0), new Vec3(5, 3, 5)), 120);
+        say(scene, 110, util.vector().of(5, 2, 0), PonderPalette.GREEN, "Then right-click two opposite corners to select an area, and right-click again to set the volume. Only players inside that area hear it.");
 
         say(scene, 90, util.vector().centerOf(jukebox), "Right-click the picked jukebox again without a selection to change just the volume, or reset the range.");
     }
@@ -256,7 +262,7 @@ public final class AudioClient implements ClientFeature {
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, reader, new AABB(reader), 120);
         scene.idle(35);
         scene.overlay().showControls(util.vector().topOf(left), Pointing.DOWN, 30).rightClick().withItem(quill);
-        say(scene, 100, util.vector().centerOf(left), "With the Range Quill, pick the source, then right-click each speaker to link it and set its volume and channel.");
+        say(scene, 100, util.vector().centerOf(left), "With the Jukebox Range Quill, pick the source, then right-click each speaker to link it and set its volume and channel.");
 
         Vec3 leftMouth = SpeakerBlock.mouth(left, Direction.NORTH);
         Vec3 rightMouth = SpeakerBlock.mouth(right, Direction.NORTH);
@@ -270,16 +276,15 @@ public final class AudioClient implements ClientFeature {
         scene.overlay().showControls(util.vector().topOf(right), Pointing.DOWN, 30).rightClick()
                 .withItem(PonderScenes.tuningWrench());
         scene.idle(10);
-        scene.world().setBlock(right, facingCamera.setValue(SpeakerBlock.FACING, Direction.WEST), false);
-        say(scene, 90, util.vector().centerOf(right), "Turn a speaker with a Wrench. It is loudest in front and quiet behind.");
+        scene.world().setBlock(right, facingCamera.setValue(SpeakerBlock.FACING, Direction.EAST), false);
+        say(scene, 90, util.vector().centerOf(right), "Turn a speaker with a Tuning Wrench. It is loudest in front and quiet behind.");
 
-        scene.overlay().showControls(util.vector().topOf(left), Pointing.DOWN, 70).rightClick()
+        scene.overlay().showControls(leftMouth, Pointing.RIGHT, 70).rightClick()
                 .withItem(PonderScenes.tuningWrench());
         scene.idle(10);
         scene.world().setBlock(left, facingCamera.setValue(CubeSpeakerBlock.GRILLE, CubeSpeakerBlock.Grille.FRAMED), false);
         scene.idle(30);
         scene.world().setBlock(left, facingCamera.setValue(CubeSpeakerBlock.GRILLE, CubeSpeakerBlock.Grille.PANEL), false);
-        say(scene, 90, leftMouth, "A Wrench on a Speaker's front or back changes its grille: a framed cloth, a cloth panel, or none.");
-        say(scene, 90, util.vector().topOf(reader), "Hold the Tuning Wrench while looking at the reader to see whether it plays, its disc, and how far into the track it is.");
+        say(scene, 95, leftMouth, "Right-click a Speaker's front or back with a Tuning Wrench to change its grille: framed cloth, cloth panel, or none.");
     }
 }

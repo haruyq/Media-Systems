@@ -38,7 +38,7 @@ public final class PartyBoxPonder {
     public static void register(PonderSceneRegistrationHelper<ResourceLocation> helper) {
         helper.forComponents(PartyBoxFeature.PARTYBOX.getId())
                 .addStoryBoard(PonderScenes.PLATE_5X5, PartyBoxPonder::partybox);
-        helper.forComponents(PartyBoxFeature.PARTYBOX.getId(), PowerFeature.BATTERY.getId())
+        helper.forComponents(PowerFeature.BATTERY.getId())
                 .addStoryBoard(PonderScenes.PLATE_5X5, PartyBoxPonder::battery);
     }
 
@@ -73,36 +73,35 @@ public final class PartyBoxPonder {
         Vec3 floor = util.vector().topOf(2, 0, 2);
         Vec3 body = floor.add(0, .4, 0);
         Vec3 speakers = floor.add(0, .4, -.25);
+        ItemStack partyboxItem = new ItemStack(PartyBoxFeature.PARTYBOX.get());
+        ItemStack discItem = new ItemStack(Items.MUSIC_DISC_CAT);
+        ItemStack fullCell = cell(BatteryItem.CAPACITY);
         // A player stand-in west of the spot, facing east toward it, carrying the PartyBox.
-        ElementLink<EntityElement> player = holder(scene, util.vector().of(0.9, 1, 2.5), -90,
-                new ItemStack(PartyBoxFeature.PARTYBOX.get()));
+        ElementLink<EntityElement> player = holder(scene, util.vector().of(0.9, 1, 2.5), -90, partyboxItem);
         scene.idle(15);
 
-        scene.overlay().showControls(floor, Pointing.DOWN, 40).rightClick();
+        scene.overlay().showControls(floor, Pointing.DOWN, 40).rightClick().withItem(partyboxItem);
         scene.idle(15);
         hold(scene, player, ItemStack.EMPTY);
         ElementLink<EntityElement> link = scene.world().createEntity(level -> box(level, floor));
         scene.idle(15);
-        say(scene, 120, body, "Right-click the top of a block with the SBL PartyBox Stage 320 to set it down there. It can also be set down on top of an assembled contraption.");
+        say(scene, 100, body, "Right-click the top of a block with the SBL PartyBox Stage 320 to set it down there.");
 
-        hold(scene, player, new ItemStack(Items.MUSIC_DISC_CAT));
-        scene.overlay().showControls(body, Pointing.DOWN, 40).rightClick();
+        hold(scene, player, discItem);
+        scene.overlay().showControls(body, Pointing.DOWN, 40).rightClick().withItem(discItem);
         say(scene, 140, body, "Right-click it with a disc to put it in. It takes a music disc, a Custom Disc, a CD, a DVD or a Blu-ray, and plays the disc's tracks in order. Right-click it with an empty hand to take the disc back out.");
 
-        hold(scene, player, cell(BatteryItem.CAPACITY));
-        scene.overlay().showControls(body, Pointing.DOWN, 40).rightClick();
+        hold(scene, player, fullCell);
+        scene.overlay().showControls(body, Pointing.DOWN, 40).rightClick().withItem(fullCell);
         scene.idle(20);
         hold(scene, player, ItemStack.EMPTY);
         scene.world().modifyEntity(link, PartyBoxPonder::load);
-        notes(scene, speakers, 140);
-        say(scene, 140, speakers, PonderPalette.GREEN, "Right-click it with a Battery Pack to power it. With a disc and a battery in, it plays until the last track ends or the battery runs flat and is consumed. Putting in another disc or battery hands back the old one.");
-
-        scene.overlay().showControls(body, Pointing.DOWN, 40).withItem(PonderScenes.tuningWrench());
-        say(scene, 100, body, "Hold the Tuning Wrench while looking at it to see how much charge its battery has left.");
+        notes(scene, speakers, 150);
+        say(scene, 150, speakers, PonderPalette.GREEN, "Right-click it with a Battery Pack to power it. With a disc and a battery in, it plays until the last track ends or the battery runs flat and is consumed. Putting in another disc or battery hands back the old one.");
 
         hold(scene, player, PonderScenes.tuningWrench());
         scene.overlay().showControls(body, Pointing.DOWN, 40).rightClick().withItem(PonderScenes.tuningWrench());
-        say(scene, 90, body, "Right-click it with a Wrench to take its battery out.");
+        say(scene, 95, body, "Right-click it with a Tuning Wrench to take its battery out.");
 
         hold(scene, player, ItemStack.EMPTY);
         scene.overlay().showControls(body, Pointing.DOWN, 40).rightClick().whileSneaking();

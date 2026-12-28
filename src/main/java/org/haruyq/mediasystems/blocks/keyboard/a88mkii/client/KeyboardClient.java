@@ -33,7 +33,6 @@ import net.createmod.ponder.api.registration.PonderSceneRegistrationHelper;
 import net.createmod.ponder.api.scene.SceneBuilder;
 import net.createmod.ponder.api.scene.SceneBuildingUtil;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.NbtUtils;
@@ -106,7 +105,7 @@ public final class KeyboardClient implements ClientFeature {
         Vec3 keys = desk(scene, util);
         scene.overlay().showControls(keys, Pointing.DOWN, 50).rightClick();
         say(scene, 120, keys, "The keyboard is three blocks wide in one block: set it on a desk with room to either side. Right-click it to play, or join someone already playing.");
-        say(scene, 120, keys, PonderPalette.GREEN, "Its keys, pads, knobs and buttons are worked with the mouse, and the keys with the computer's keyboard too. A real MIDI keyboard plugged into the computer plays it as well.");
+        say(scene, 155, keys, PonderPalette.GREEN, "Its keys, pads, knobs and buttons are worked with the mouse. The computer's keyboard plays it too: the rows from Z and from Q are its keys, Space its damper pedal. A real MIDI keyboard plugged into the computer plays it as well.");
 
         for (int side = -1; side <= 1; side += 2) {
             BlockPos speaker = util.grid().at(2 + 2 * side, 1, 3);
@@ -123,7 +122,7 @@ public final class KeyboardClient implements ClientFeature {
                     .withItem(new ItemStack(AudioFeature.RANGE_QUILL.get()));
             scene.idle(20);
         }
-        say(scene, 130, keys, "It sounds from itself. To play it through speakers, pick it with a Range Quill, then right-click each speaker: set one to the left channel and one to the right.");
+        say(scene, 130, keys, "It sounds from itself. To play it through speakers, pick it with a Jukebox Range Quill, then right-click each speaker: set one to the left channel and one to the right.");
         notes(scene, keys.add(0, 0.3, 0), 60);
         say(scene, 110, keys, PonderPalette.GREEN, "Everyone nearby hears and sees what is played, as it is played. The pads pick the sound: 128 of them, in 16 banks of 8.");
     }

@@ -72,45 +72,54 @@ public final class FloodlightClient {
         scene.world().modifyBlock(stadium, state -> state.setValue(FloodlightBlock.POWER, 15), false);
         scene.world().modifyBlockEntity(stadium, FloodlightBlock.Entity.class, light ->
                 light.setBlockState(light.getLevel().getBlockState(stadium)));
-        say(scene, 95, util.vector().topOf(stadium), "An unlinked floodlight turns on with redstone. A larger stadium light reaches farther.");
+        say(scene, 95, util.vector().topOf(stadium), "An unlinked Floodlight turns on with redstone. A larger Stadium Light reaches farther.");
         scene.overlay().showControls(util.vector().topOf(stadium), Pointing.DOWN, 45).rightClick();
+        scene.idle(10);
         scene.world().modifyBlockEntity(stadium, FloodlightBlock.Entity.class, light -> light.spread = 3);
         say(scene, 95, util.vector().topOf(stadium), "Right-click with an empty hand to change the beam width.");
         scene.overlay().showControls(util.vector().topOf(stadium), Pointing.DOWN, 45).rightClick().whileSneaking();
-        say(scene, 95, util.vector().topOf(stadium), "Sneak and right-click with an empty hand to start aiming.");
+        say(scene, 95, util.vector().topOf(stadium), "Sneak-right-click with an empty hand to start aiming.");
         scene.overlay().showControls(util.vector().topOf(target), Pointing.DOWN, 45).rightClick();
+        scene.idle(10);
         scene.world().modifyBlockEntity(stadium, FloodlightBlock.Entity.class, light -> {
             float[] aim = Aim.toward(util.vector().topOf(target).subtract(stadium.getCenter()), light.yaw);
             light.yaw = aim[0];
             light.pitch = aim[1];
         });
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, target, new AABB(target), 90);
-        say(scene, 95, util.vector().topOf(target), "Right-click the target to set the direction. Click the floodlight again to cancel.");
+        say(scene, 95, util.vector().topOf(target), "Right-click the target to set the direction. Click the Floodlight again to cancel.");
 
         BlockPos console = util.grid().at(5, 1, 5);
         for (var part : ConsoleLayout.parts(console, Direction.NORTH)) {
             scene.world().setBlock(part.pos(), ConsoleLayout.state(part,
                     LightingFeature.LIGHTING_CONSOLE.get().defaultBlockState(),
                     LightingFeature.LIGHTING_MONITOR.get().defaultBlockState(), Direction.NORTH, true), false);
+            if (!part.monitor()) {
+                scene.world().modifyBlockEntity(part.pos(), LightingConsoleBlock.Entity.class, entity -> {
+                    entity.setBlockState(entity.getLevel().getBlockState(entity.getBlockPos()));
+                    entity.formed = true;
+                });
+            }
             scene.world().showSection(util.select().position(part.pos()), Direction.DOWN);
         }
         scene.idle(20);
         var link = PonderScenes.tuningWrench();
         scene.overlay().showControls(util.vector().topOf(console), Pointing.DOWN, 45).rightClick().withItem(link);
-        say(scene, 95, util.vector().topOf(console), "Use the Tuning Wrench on a formed console to select it.");
+        say(scene, 95, util.vector().topOf(console), "Use the Tuning Wrench on a formed Lighting Console to select it.");
         scene.overlay().showControls(util.vector().topOf(stadium), Pointing.DOWN, 45).rightClick().withItem(link);
+        scene.idle(10);
         scene.world().modifyBlockEntity(console, LightingConsoleBlock.Entity.class, desk -> {
             desk.formed = true;
             desk.settings.enabled = false;
             if (desk.getLevel().getBlockEntity(stadium) instanceof FloodlightBlock.Entity light) desk.bind(light, 0);
         });
-        say(scene, 95, util.vector().topOf(stadium), "Use it on the floodlight to link it to the selected group.");
+        say(scene, 95, util.vector().topOf(stadium), "Use it on the Floodlight to link it to the selected group.");
         scene.world().modifyBlockEntity(console, LightingConsoleBlock.Entity.class, desk -> desk.settings.enabled = true);
         say(scene, 95, util.vector().topOf(console), "On the floodlight page, turn on Lighting output and raise both the master and group faders.");
     }
 
     private static void streetLights(SceneBuilder builder, SceneBuildingUtil util) {
-        SceneBuilder scene = plate(builder, "street_lights", "Street lights and the light meter", 7);
+        SceneBuilder scene = plate(builder, "street_lights", "Street Lights and the Light Meter", 7);
         BlockPos base = util.grid().at(3, 1, 3);
         BlockPos lamp = base.above(3);
         for (int y = 0; y < 3; y++) {
@@ -120,15 +129,16 @@ public final class FloodlightClient {
             scene.idle(5);
         }
         scene.world().setBlock(lamp, Floodlights.STREET_LIGHT.get().defaultBlockState()
-                .setValue(StreetLightBlock.FACING, Direction.SOUTH).setValue(StreetLightBlock.LIT, true), false);
+                .setValue(StreetLightBlock.FACING, Direction.NORTH).setValue(StreetLightBlock.LIT, true), false);
         scene.world().showSection(util.select().position(lamp), Direction.DOWN);
-        say(scene, 95, util.vector().topOf(lamp), "Stack light poles and place a street light on top. It turns on automatically when it gets dark.");
+        say(scene, 95, util.vector().topOf(lamp), "Stack Light Poles and place a Street Light on top. It turns on automatically when it gets dark.");
         scene.overlay().showControls(util.vector().topOf(lamp), Pointing.DOWN, 45).rightClick().withItem(PonderScenes.tuningWrench());
+        scene.idle(10);
         scene.world().modifyBlock(lamp, state -> state.setValue(StreetLightBlock.AUTO, false)
                 .setValue(StreetLightBlock.LIT, false), false);
         say(scene, 95, util.vector().topOf(lamp), "Right-click with the Tuning Wrench to switch between automatic and redstone-only operation.");
-        scene.overlay().showControls(util.vector().centerOf(base.south(2)), Pointing.DOWN, 45)
+        scene.overlay().showControls(util.vector().centerOf(base.north(2)), Pointing.DOWN, 45)
                 .withItem(new ItemStack(Floodlights.LIGHT_METER.get()));
-        say(scene, 95, util.vector().topOf(base.south(2).below()), "Hold the light meter to inspect block light and find nearby dark spots.");
+        say(scene, 95, util.vector().topOf(base.north(2).below()), "Hold the Light Meter to inspect block light and find nearby dark spots.");
     }
 }

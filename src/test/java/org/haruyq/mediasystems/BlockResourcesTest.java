@@ -49,7 +49,6 @@ class BlockResourcesTest {
             Map.entry("blues_driver_pedal", new Row(Tool.PICKAXE, false, true)),
             Map.entry("boss_mt_2", new Row(Tool.PICKAXE, false, true)),
             Map.entry("broadcast_array", new Row(Tool.PICKAXE, false, true)),
-            Map.entry("broadcast_base", new Row(Tool.PICKAXE, false, true)),
             Map.entry("broadcast_digital_horn", new Row(Tool.PICKAXE, false, true)),
             Map.entry("broadcast_horn", new Row(Tool.PICKAXE, false, true)),
             Map.entry("broadcast_mast", new Row(Tool.PICKAXE, false, true)),

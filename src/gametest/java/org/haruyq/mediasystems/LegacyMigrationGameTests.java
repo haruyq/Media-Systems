@@ -5,7 +5,6 @@ import java.util.List;
 import org.haruyq.mediasystems.amp.AmpFeature;
 import org.haruyq.mediasystems.amp.AmpRegistry;
 import org.haruyq.mediasystems.blocks.audio.AudioFeature;
-import org.haruyq.mediasystems.blocks.broadcast.BroadcastBaseBlock;
 import org.haruyq.mediasystems.blocks.broadcast.BroadcastFeature;
 import org.haruyq.mediasystems.blocks.video.VideoFeature;
 import org.haruyq.mediasystems.blocks.video.VideoPlayerBlock;
@@ -90,6 +89,11 @@ public final class LegacyMigrationGameTests {
             ResourceLocation oldMt2Be = ResourceLocation.fromNamespaceAndPath(ns, "boss_mt_2");
             helper.assertTrue(BuiltInRegistries.BLOCK_ENTITY_TYPE.get(oldMt2Be) == PedalboardFeature.PEDAL_ENTITY.get(),
                     "Legacy boss_mt_2 block entity did not resolve to pedal: " + oldMt2Be);
+            ResourceLocation oldBroadcastBase = ResourceLocation.fromNamespaceAndPath(ns, "broadcast_base");
+            helper.assertTrue(BuiltInRegistries.BLOCK.get(oldBroadcastBase) == BroadcastFeature.MAST.get(),
+                    "Legacy broadcast_base block did not resolve to broadcast_mast: " + oldBroadcastBase);
+            helper.assertTrue(BuiltInRegistries.ITEM.get(oldBroadcastBase) == BroadcastFeature.MAST_ITEM.get(),
+                    "Legacy broadcast_base item did not resolve to broadcast_mast: " + oldBroadcastBase);
         }
         helper.succeed();
     }
@@ -200,12 +204,20 @@ public final class LegacyMigrationGameTests {
         ServerLevel level = helper.getLevel();
         HolderGetter<Block> blockLookup = level.holderLookup(Registries.BLOCK);
 
-        // 1. Broadcast base saved under create_media_systems WITHOUT the new powered property defaults to powered=true
+        // 1. Legacy broadcast_base (with or without old powered property) migrates to broadcast_mast
         CompoundTag baseStateTag = new CompoundTag();
         baseStateTag.putString("Name", "create_media_systems:broadcast_base");
         BlockState baseState = NbtUtils.readBlockState(blockLookup, baseStateTag);
-        helper.assertTrue(baseState.is(BroadcastFeature.BASE.get()) && baseState.getValue(BroadcastBaseBlock.POWERED),
-                "Legacy broadcast_base migrated and defaulted to powered=true: " + baseState);
+        helper.assertTrue(baseState.is(BroadcastFeature.MAST.get()),
+                "Legacy broadcast_base migrated to broadcast_mast: " + baseState);
+        CompoundTag poweredBaseStateTag = new CompoundTag();
+        poweredBaseStateTag.putString("Name", "media_systems:broadcast_base");
+        CompoundTag oldProps = new CompoundTag();
+        oldProps.putString("powered", "false");
+        poweredBaseStateTag.put("Properties", oldProps);
+        BlockState poweredBaseState = NbtUtils.readBlockState(blockLookup, poweredBaseStateTag);
+        helper.assertTrue(poweredBaseState.is(BroadcastFeature.MAST.get()),
+                "Removed broadcast_base with powered property migrated to broadcast_mast: " + poweredBaseState);
 
         // 2. Blu-ray player BlockState + BlockEntity saved with Volume under create_media_systems
         CompoundTag playerStateTag = new CompoundTag();

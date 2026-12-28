@@ -24,8 +24,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.haruyq.mediasystems.blocks.audio.AudioFeature;
 import org.haruyq.mediasystems.blocks.audio.DiscReaderBlock;
-import org.haruyq.mediasystems.blocks.broadcast.BroadcastBaseBlock;
 import org.haruyq.mediasystems.blocks.broadcast.BroadcastFeature;
+import org.haruyq.mediasystems.blocks.broadcast.BroadcastProfile;
 import org.haruyq.mediasystems.blocks.broadcast.BroadcastTowerBlock;
 import org.haruyq.mediasystems.items.partybox.stage320.PartyBoxEntity;
 import org.haruyq.mediasystems.items.partybox.stage320.PartyBoxFeature;
@@ -39,7 +39,7 @@ public final class MovingEquipmentSableGameTests {
     public static void shipKeepsItsBroadcastLinkAndTrolleyPlacementWhenMoved(GameTestHelper h) {
         var level = h.getLevel();
         BlockPos start = h.absolutePos(new BlockPos(2, 5, 2));
-        level.setBlockAndUpdate(start, BroadcastFeature.BASE.get().defaultBlockState());
+        level.setBlockAndUpdate(start, BroadcastFeature.MAST.get().defaultBlockState());
         level.setBlockAndUpdate(start.above(), BroadcastFeature.MAST.get().defaultBlockState());
         level.setBlockAndUpdate(start.above(2), BroadcastFeature.ARRAY.get().defaultBlockState());
         level.setBlockAndUpdate(start.east(), AudioFeature.DISC_READER.get().defaultBlockState());
@@ -81,18 +81,29 @@ public final class MovingEquipmentSableGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void powerBaseSuppliesTheTowerOnAShip(GameTestHelper h) {
+    public static void broadcastTowerRelaysOnAShipWithoutAPowerBase(GameTestHelper h) {
         var level = h.getLevel();
         BlockPos start = h.absolutePos(new BlockPos(4, 3, 4));
-        level.setBlockAndUpdate(start, BroadcastFeature.BASE.get().defaultBlockState());
+        level.setBlockAndUpdate(start, BroadcastFeature.MAST.get().defaultBlockState());
         level.setBlockAndUpdate(start.above(), BroadcastFeature.HORN.get().defaultBlockState());
-        var blocks = List.of(start, start.above());
+        level.setBlockAndUpdate(start.east(), AudioFeature.DISC_READER.get().defaultBlockState());
+        var source = (DiscReaderBlock.Entity) level.getBlockEntity(start.east());
+        var tower = (BroadcastTowerBlock.Tower) level.getBlockEntity(start.above());
+        var disc = new ItemStack(AudioFeature.CUSTOM_DISC.get());
+        disc.set(AudioFeature.URL.get(), new DiscUrl(UUID.randomUUID(), UUID.randomUUID()).toString());
+        source.insert(disc, null);
+        tower.configure(level, start.east(), 1, Streams.Channel.MIX);
+        var blocks = List.of(start, start.above(), start.east());
         var ship = Ships.assemble(level, start, blocks, new BoundingBox3i(
-                start.getX(), start.getY(), start.getZ(), start.getX(), start.getY() + 1, start.getZ()));
+                start.getX(), start.getY(), start.getZ(), start.getX() + 1, start.getY() + 1, start.getZ()));
         var plot = ship.getPlot().getCenterBlock();
-        var base = (BroadcastBaseBlock.Base) level.getBlockEntity(plot);
+        var afloat = (BroadcastTowerBlock.Tower) level.getBlockEntity(plot.above());
         h.runAfterDelay(8, () -> {
-            h.assertTrue(base.powered(), "The tower stays powered by its base on the ship");
+            afloat.relay(level);
+            h.assertTrue(afloat.source().filter(plot.east()::equals).isPresent()
+                    && Streams.relays().stream().anyMatch(r -> r.sound() != null
+                    && r.sound().profile() == BroadcastProfile.HORN && r.sound().source().equals(plot.east())),
+                    "The tower relays on the ship without needing a power base");
             remove(level, ship);
             h.succeed();
         });

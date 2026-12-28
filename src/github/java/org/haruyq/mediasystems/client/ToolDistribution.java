@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipInputStream;
@@ -26,6 +27,22 @@ final class ToolDistribution {
     private static final String MARKER = ".cms-managed-yt-dlp";
 
     private ToolDistribution() {
+    }
+
+    static YouTubeSession openSession(Path directory) throws IOException {
+        return CookieReceiver.listen(directory, 9696);
+    }
+
+    static boolean providerInstalled() {
+        return PoTokenProvider.installed();
+    }
+
+    static void installProvider() throws IOException, InterruptedException {
+        PoTokenProvider.install();
+    }
+
+    static boolean configureProvider(List<String> command) {
+        return PoTokenProvider.configure(command);
     }
 
     static void install(String tool, String filename) throws IOException, InterruptedException {
@@ -45,10 +62,7 @@ final class ToolDistribution {
         try {
             download(URI.create("https://api.github.com/repos/" + repo + "/releases/latest"), metadata, 4 * 1024 * 1024);
             Asset asset = asset(JsonParser.parseString(Files.readString(metadata)).getAsJsonObject(), repo, filename);
-            download(asset.uri(), archive, asset.size());
-            if (Files.size(archive) != asset.size() || !hash(archive).equals(asset.hash())) {
-                throw new IOException("The downloaded tool failed verification");
-            }
+            asset.downloadTo(archive);
             if (tool.equals("deno")) {
                 unpack(archive, ready, binary(tool));
             } else {
@@ -129,7 +143,7 @@ final class ToolDistribution {
         if (interrupted) Thread.currentThread().interrupt();
     }
 
-    private static Path dependencies() throws IOException {
+    static Path dependencies() throws IOException {
         Path deps = ClientFiles.DIR.resolve("deps").toAbsolutePath().normalize();
         if (Files.isSymbolicLink(deps)) throw new IOException("The tools directory is a symbolic link");
         return deps;
@@ -148,6 +162,15 @@ final class ToolDistribution {
     }
 
     record Asset(URI uri, long size, String hash) {
+        boolean matches(Path file) throws IOException {
+            return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) == size
+                    && ToolDistribution.hash(file).equals(hash);
+        }
+
+        void downloadTo(Path file) throws IOException, InterruptedException {
+            download(uri, file, size);
+            if (!matches(file)) throw new IOException("The downloaded tool failed verification");
+        }
     }
 
     static Asset asset(JsonObject release, String repo, String filename) throws IOException {

@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +19,8 @@ import java.util.function.Consumer;
 
 import org.haruyq.mediasystems.client.ClientConfig;
 import org.haruyq.mediasystems.client.ExternalTools;
+import org.haruyq.mediasystems.client.ToolSetup;
+import org.haruyq.mediasystems.client.YouTubeSession;
 import org.haruyq.mediasystems.stream.ProviderUrls;
 import org.haruyq.mediasystems.stream.Streams;
 
@@ -86,28 +89,34 @@ public final class YtDlp {
         return title == null && duration == null ? null : new Metadata(title, duration);
     }
 
-    /** {@code page}'s media, at most {@code maxHeight} tall (0 for any); fails with yt-dlp's reason. */
-    static NativeMediaResolver.Prepared resolve(URI page, int maxHeight) throws IOException, InterruptedException {
+    static NativeMediaResolver.Prepared resolve(URI page, boolean audioOnly, int maxHeight, @Nullable YouTubeSession session)
+            throws IOException, InterruptedException {
         String height = height(maxHeight);
-        String out = run(page, TIMEOUT_SECONDS, "-J", "-f", String.format(Locale.ROOT, FORMAT, height,
-                String.format(Locale.ROOT, SEPARATE_VIDEO, height), SEPARATE_AUDIO,
-                String.format(Locale.ROOT, SINGLE_FILE, height)));
+        String format = audioOnly ? "ba[protocol^=m3u8]/ba[protocol=https]/ba/b"
+                : String.format(Locale.ROOT, FORMAT, height, String.format(Locale.ROOT, SEPARATE_VIDEO, height),
+                        SEPARATE_AUDIO, String.format(Locale.ROOT, SINGLE_FILE, height));
+        String out = session == null ? playback(page, format, null)
+                : session.use(file -> playback(page, format, file));
         JsonObject info = JsonParser.parseString(out).getAsJsonObject();
-        foundTitle(page, info);
+        if (session == null) foundTitle(page, info);
         awaitAvailable(info);
-        return prepare(info, maxHeight);
+        if (session != null && session != YouTubeSession.forPlayback(page)) throw new IOException("YouTube session ended");
+        return audioOnly ? audio(info) : prepare(info, maxHeight);
     }
 
-    /**
-     * {@code page}'s audio alone, for records and tapes (see NativeMediaResolver#fetch): HLS first, as for a display
-     * (see the class comment); fails with yt-dlp's reason.
-     */
-    static NativeMediaResolver.Prepared resolveAudio(URI page) throws IOException, InterruptedException {
-        JsonObject info = JsonParser.parseString(run(page, TIMEOUT_SECONDS, "-J", "-f",
-                "ba[protocol^=m3u8]/ba[protocol=https]/ba/b")).getAsJsonObject();
-        foundTitle(page, info);
-        awaitAvailable(info);
-        return audio(info);
+    private static String playback(URI page, String format, @Nullable Path file) throws IOException, InterruptedException {
+        List<String> options = playbackOptions(page, format, file);
+        ToolSetup.configureProvider(page, options);
+        return run(page, TIMEOUT_SECONDS, options.toArray(String[]::new));
+    }
+
+    static List<String> playbackOptions(URI page, String format, @Nullable Path file) throws IOException {
+        List<String> options = new ArrayList<>(List.of("-J", "-f", format));
+        if (file != null) {
+            if (!YouTubeSession.video(page)) throw new IOException("Unsupported account playback URL");
+            options.addAll(List.of("--cookies", file.toString()));
+        }
+        return options;
     }
 
     /** Waits out the pre-roll ad (see NativeMediaResolver#awaitAvailable): on each picked format when it picks two. */
@@ -246,6 +255,7 @@ public final class YtDlp {
             if (process.isAlive()) {
                 process.descendants().forEach(ProcessHandle::destroyForcibly);
                 process.destroyForcibly();
+                process.waitFor();
             }
         }
         if (process.exitValue() != 0) {

@@ -50,6 +50,9 @@ public final class ClientConfig {
     static final MsConfig.BooleanValue AUTO_UPDATE_YT_DLP = BUILDER
             .comment("GitHub edition only: allow daily updates of the copy of yt-dlp installed by Media Systems.")
             .define("autoUpdateYtDlp", false);
+    static final MsConfig.BooleanValue PO_TOKEN_PROVIDER = ToolDistribution.AUTOMATIC ? BUILDER
+            .comment("Use the verified local PO Token Provider for YouTube video and audio playback.")
+            .define("youTubePoTokenProvider", false) : null;
     static final MsConfig.Value<String> SKIPPED_YT_DLP_VERSION = BUILDER
             .comment("The yt-dlp version whose update notification was dismissed.")
             .define("skippedYtDlpVersion", "");

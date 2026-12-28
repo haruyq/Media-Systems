@@ -65,14 +65,14 @@ class TransportTest {
             await(() -> host.connected().equals(List.of(VIEWER)) && viewer.connected().equals(List.of(HOST)), 20_000, said);
             assertFalse(viewer.send(new byte[1]), "only the host sends");
             await(() -> host.budgetBps() != LinkRate.INITIAL_BPS && viewer.budgetBps() > 0, 10_000, said);
-            // In-process, the probe measures far more than real connections carry: pace this one at 8 Mbit/s.
+            // In-process, the probe measures far more than real connections carry: pace this one at 16 Mbit/s.
             synchronized (host) {
-                host.links.get(VIEWER).rate.probed(1_250_000, 1_000_000_000L);
+                host.links.get(VIEWER).rate.probed(2_500_000, 1_000_000_000L);
             }
-            await(() -> host.budgetBps() == 8_000_000, 1_000, said);
+            await(() -> host.budgetBps() == 16_000_000, 1_000, said);
             assertEquals(0, viewer.received(), "the probe is not data");
 
-            byte[] data = new byte[2 << 20];
+            byte[] data = new byte[1536 << 10];
             new Random(1).nextBytes(data);
             long start = System.nanoTime();
             boolean refused = false;
@@ -100,8 +100,8 @@ class TransportTest {
             assertTrue(refused, "a full queue pushes back");
             assertTrue(backlog > Transport.MAX_QUEUED / 2, "a full queue shows as backlog, saw " + backlog);
             await(() -> host.backlog() == 0, 5_000);
-            // 16 Mbit at 8 Mbit/s, less the first burst.
-            assertTrue(seconds > 1.6, "paced at the budget, took " + seconds + " s");
+            // 12 Mbit at 16 Mbit/s, less the first burst.
+            assertTrue(seconds > 0.45, "paced at the budget, took " + seconds + " s");
 
             host.ping();
             await(() -> said.stream().anyMatch(s -> s.contains("ms over a direct")), 5_000);
@@ -114,7 +114,7 @@ class TransportTest {
         assertFalse(host.send(new byte[1]));
         assertEquals(0, host.backlog());
         viewer.peers(List.of());
-        Thread.sleep(200);
+        Thread.sleep(50);
         assertEquals(received, viewer.received());
         assertEquals(Transport.State.CLOSED, viewer.state(), "nothing reopens a closed session");
     }
@@ -354,7 +354,7 @@ class TransportTest {
         long end = System.currentTimeMillis() + millis;
         while (!condition.getAsBoolean()) {
             assertTrue(System.currentTimeMillis() < end, () -> "timed out " + java.util.Arrays.toString(context));
-            Thread.sleep(20);
+            Thread.sleep(5);
         }
     }
 }

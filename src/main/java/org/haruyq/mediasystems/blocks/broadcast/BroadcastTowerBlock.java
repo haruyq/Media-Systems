@@ -9,12 +9,22 @@ import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+//? if >=1.21 {
+import net.minecraft.world.ItemInteractionResult;
+//?} else {
+/*import net.minecraft.world.InteractionResult;*/
+//?}
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.haruyq.mediasystems.advancement.CmsAdvancements;
@@ -55,6 +65,20 @@ public final class BroadcastTowerBlock extends SpeakerBlock {
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return HEAD;
     }
+
+    //? if >=1.21 {
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+            InteractionHand hand, BlockHitResult hit) {
+        return BroadcastMastBlock.extend(stack, state, level, pos, player, hand, hit);
+    }
+    //?} else {
+    /*@Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
+                                 InteractionHand hand, BlockHitResult hit) {
+        return BroadcastMastBlock.extend(state, level, pos, player, hand, hit);
+    }*/
+    //?}
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
@@ -117,12 +141,11 @@ public final class BroadcastTowerBlock extends SpeakerBlock {
             return ((BroadcastTowerBlock) getBlockState().getBlock()).profile();
         }
 
-        public Optional<BroadcastBaseBlock.Base> base(ServerLevel level) {
-            BlockPos.MutableBlockPos below = worldPosition.mutable().move(0, -1, 0);
-            while (!level.isOutsideBuildHeight(below) && level.getBlockState(below).is(BroadcastFeature.MAST.get())) {
-                below.move(0, -1, 0);
-            }
-            return level.getBlockEntity(below) instanceof BroadcastBaseBlock.Base base ? Optional.of(base) : Optional.empty();
+        void copyFrom(ServerLevel level, Tower previous) {
+            copySettingsFrom(previous);
+            lastLinker = previous.lastLinker;
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+            relay(level);
         }
 
         @Override
@@ -143,9 +166,8 @@ public final class BroadcastTowerBlock extends SpeakerBlock {
                 else BroadcastCoverage.watch(level, worldPosition, source, profile());
                 registeredSource = source;
             }
-            boolean powered = source != null && volume() > 0 && Streams.source(level, source) != null
-                    && base(level).filter(BroadcastBaseBlock.Base::powered).isPresent();
-            if (powered && SableCompat.containing(level, worldPosition) != null) {
+            boolean active = source != null && volume() > 0 && Streams.source(level, source) != null;
+            if (active && SableCompat.containing(level, worldPosition) != null) {
                 if (broadcasting) Streams.stop(this);
                 broadcasting = false;
                 if (!shipBroadcasting) {
@@ -160,16 +182,16 @@ public final class BroadcastTowerBlock extends SpeakerBlock {
             }
             shipBroadcasting = false;
             onShip.stop();
-            if (powered && (refresh || !broadcasting)) {
+            if (active && (refresh || !broadcasting)) {
                 if (!broadcasting) {
                     awardBroadcast(level);
                 }
                 Streams.relay(level, this, Optional.of(source), worldPosition.getCenter().add(0, .26, 0),
                         Optional.empty(), channel(), volume(), profile());
-            } else if (!powered && broadcasting) {
+            } else if (!active && broadcasting) {
                 Streams.stop(this);
             }
-            broadcasting = powered;
+            broadcasting = active;
         }
 
         @Override

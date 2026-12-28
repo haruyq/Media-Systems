@@ -34,7 +34,7 @@ public final class MediaSystems {
     public static final String COMMAND = "ms";
     public static final String LEGACY_COMMAND = "cms";
     /** Bumped for incompatible payload or block-state changes. */
-    private static final String PROTOCOL = "37";
+    private static final String PROTOCOL = "38";
 
     public static final MsRegistry<EntityType<?>> ENTITIES = MsRegistry.create(Registries.ENTITY_TYPE, MOD_ID);
     public static final MsRegistry<SoundEvent> SOUNDS = MsRegistry.create(Registries.SOUND_EVENT, MOD_ID);

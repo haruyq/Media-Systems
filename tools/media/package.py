@@ -27,7 +27,7 @@ def digest(file):
 def windows():
     prefix = Path(os.environ["NATIVE_PREFIX"])
     objdump = "llvm-objdump" if arm else "objdump"
-    if not arm:
+    if not arm and os.environ.get("INCLUDE_SOURCES", "1") == "1":
         for package, source in (("libx264", "x264"), ("libvpl", "libvpl")):
             package_version = subprocess.check_output(
                 ["pacman", "-Q", "mingw-w64-ucrt-x86_64-" + package], text=True).split()[1]

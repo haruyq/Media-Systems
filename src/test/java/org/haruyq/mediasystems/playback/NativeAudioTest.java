@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import javax.sound.sampled.AudioFormat;
 
@@ -18,6 +19,7 @@ import org.haruyq.mediasystems.stream.Streams;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundSource;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import net.minecraft.client.sounds.AudioStream;
@@ -28,6 +30,11 @@ class NativeAudioTest {
     private static final URI SOURCE = URI.create("https://media.invalid/synthetic.mkv");
     private static final NativeAudio.Status VOD = new NativeAudio.Status(true, false, true, false, false);
     private static final StreamSpec.Emitter HEARD = new StreamSpec.Emitter(null, null, () -> true, () -> true, () -> 1, null);
+
+    @AfterEach
+    void resetClock() {
+        NativeAudio.clock = System::nanoTime;
+    }
 
     /** What a stream of {@code source} from {@code start} s plays: of {@code playback}'s {@code load} if not null. */
     private static StreamSpec spec(URI source, BlockPos playback, long load, double start, Streams.Channel channel) {
@@ -147,16 +154,17 @@ class NativeAudioTest {
 
     @Test
     void aDiscThatStalledWhileOpeningCatchesUpToItsOwnServerClock() throws Exception {
+        AtomicLong now = new AtomicLong(1_000_000_000_000L);
+        NativeAudio.clock = now::get;
         Player player = new Player();
         player.positionMillis = 8500;
         var disc = new StreamSpec.DiscClock(java.util.UUID.randomUUID(), () -> 10.0);
-        try (AudioStream stream = NativeAudio.open(() -> player, spec(SOURCE, null, 0, 10, Streams.Channel.MIX, disc), System.nanoTime(), () -> false, null)) {
+        try (AudioStream stream = NativeAudio.open(() -> player, spec(SOURCE, null, 0, 10, Streams.Channel.MIX, disc), now.get(), () -> false, null)) {
             assertEquals(-1, player.sought, "Input start-time is not interrupted while paused");
-            long deadline = System.nanoTime() + 5_000_000_000L;
-            while (player.sought < 0 && System.nanoTime() < deadline) {
-                stream.read(96);
-                Thread.sleep(20);
-            }
+            stream.read(96);
+            assertEquals(-1, player.sought, "Still within startup grace period");
+            now.addAndGet(3_000_000_000L);
+            stream.read(96);
             assertEquals(10000, player.sought, "A 1.5 second loading stall must catch up after playback resumes");
         }
     }
@@ -234,12 +242,14 @@ class NativeAudioTest {
     }
 
     /** Reads {@code stream} as the sound engine does until it gives nothing more; fails if it never ends. */
-    private static void drain(NativeAudio.Owned stream) throws Exception {
-        long deadline = System.nanoTime() + 5_000_000_000L;
-        while (stream.read(9600).remaining() > 0) {
-            assertTrue(System.nanoTime() < deadline, "it never ends");
-            Thread.sleep(5);
+    private static void drain(NativeAudio.Owned stream, AtomicLong now) throws Exception {
+        for (int step = 0; step < 10; step++) {
+            if (stream.read(9600).remaining() == 0) {
+                return;
+            }
+            now.addAndGet(250_000_000L);
         }
+        fail("it never ends");
     }
 
     private static void await(java.util.function.BooleanSupplier condition) throws InterruptedException {
@@ -465,10 +475,12 @@ class NativeAudioTest {
         assertThrows(IOException.class, () -> interrupted.read(9600));
         assertTrue(interrupted.done());
 
+        AtomicLong now = new AtomicLong(1_000_000_000_000L);
+        NativeAudio.clock = now::get;
         Player ending = new Player();
         NativeAudio.Owned finished = playing(ending);
         ending.state = new NativeAudio.Status(true, false, true, true, false);
-        drain(finished);
+        drain(finished, now);
         assertTrue(finished.done());
     }
 
@@ -484,11 +496,13 @@ class NativeAudioTest {
 
     @Test
     void naturalEndDrainsTailThenSignalsEof() throws Exception {
+        AtomicLong now = new AtomicLong(1_000_000_000_000L);
+        NativeAudio.clock = now::get;
         Player player = new Player();
         NativeAudio.Owned owned = playing(player);
         player.state = new NativeAudio.Status(false, false, false, true, false);
         assertTrue(owned.read(9600).remaining() > 0, "what was decoded still plays");
-        drain(owned);
+        drain(owned, now);
         assertEquals(1, player.releases.get());
     }
 

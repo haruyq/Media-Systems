@@ -25,44 +25,39 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The broadcast tower's Ponder scene: built bottom-up on a Broadcast Power Base, linked to a Disc Reader, then each head in turn.
+ * The broadcast tower's Ponder scene: masts stacked easily, a head placed on top, linked to a Disc Reader, then each head in turn.
  */
 public final class BroadcastPonder {
     private BroadcastPonder() {
     }
 
     public static void register(PonderSceneRegistrationHelper<ResourceLocation> helper) {
-        helper.forComponents(BroadcastFeature.BASE_ITEM.getId(), BroadcastFeature.MAST_ITEM.getId(),
-                        BroadcastFeature.HORN_ITEM.getId(), BroadcastFeature.DIGITAL_HORN_ITEM.getId(),
-                        BroadcastFeature.ARRAY_ITEM.getId())
+        helper.forComponents(BroadcastFeature.MAST_ITEM.getId(), BroadcastFeature.HORN_ITEM.getId(),
+                        BroadcastFeature.DIGITAL_HORN_ITEM.getId(), BroadcastFeature.ARRAY_ITEM.getId())
                 .addStoryBoard(PonderScenes.PLATE_5X8, BroadcastPonder::scene);
     }
 
     private static void scene(SceneBuilder builder, SceneBuildingUtil util) {
         SceneBuilder scene = plate(builder, "broadcast_tower", "Building a Broadcast Tower");
-        BlockPos base = util.grid().at(2, 1, 2);
-        BlockPos head = base.above(3);
+        BlockPos foot = util.grid().at(2, 1, 2);
+        BlockPos head = foot.above(3);
         Vec3 mouth = MovingBroadcastPackets.Frame.mouth(head);
 
-        scene.world().setBlock(base, BroadcastFeature.BASE.get().defaultBlockState(), false);
-        scene.world().showSection(util.select().position(base), Direction.DOWN);
-        scene.idle(15);
-        scene.overlay().showControls(util.vector().centerOf(base), Pointing.RIGHT, 40).rightClick();
-        say(scene, 110, util.vector().centerOf(base), "A broadcast tower stands on a Broadcast Power Base. Right-click the base to turn power on or off.");
-
-        for (int y = 1; y <= 2; y++) {
-            BlockPos mast = base.above(y);
+        for (int y = 0; y < 3; y++) {
+            BlockPos mast = foot.above(y);
             scene.world().setBlock(mast, BroadcastFeature.MAST.get().defaultBlockState(), false);
             scene.world().showSection(util.select().position(mast), Direction.DOWN);
             scene.idle(8);
         }
-        say(scene, 100, util.vector().centerOf(base.above(2)), "Broadcast Masts stack on top of the base. Any number of them can stand between the base and the head.");
+        scene.overlay().showControls(util.vector().centerOf(foot), Pointing.RIGHT, 50).rightClick()
+                .withItem(new ItemStack(BroadcastFeature.MAST_ITEM.get()));
+        say(scene, 110, util.vector().centerOf(foot.above()), "Broadcast Masts stack into a tower. Right-click any mast with another one to add it to the top, just like a Radio Mast.");
 
         scene.world().setBlock(head, BroadcastFeature.HORN.get().defaultBlockState(), false);
         scene.world().showSection(util.select().position(head), Direction.DOWN);
         scene.idle(15);
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, head, new AABB(head), 110);
-        say(scene, 110, mouth, "A broadcast head goes on top, here an Analog Broadcast Horn. It finds its base by looking down through the masts below it.");
+        say(scene, 110, mouth, "A broadcast head goes on top, here an Analog Broadcast Horn. A mast used on a finished tower still makes it taller: the head moves up one block.");
 
         BlockPos reader = util.grid().at(4, 1, 1);
         scene.world().setBlock(reader, AudioFeature.DISC_READER.get().defaultBlockState(), false);
@@ -79,7 +74,7 @@ public final class BroadcastPonder {
         say(scene, 120, mouth, "With the Jukebox Range Quill, pick a source such as a Disc Reader, then right-click the head to link it and set its volume.");
 
         notes(scene, mouth, 120);
-        say(scene, 120, mouth, PonderPalette.GREEN, "While the base has power, the horns play the source in all four directions. Players up to 400 blocks away hear it, even beyond the simulation distance.");
+        say(scene, 120, mouth, PonderPalette.GREEN, "Once linked to a playing source, the horns play it in all four directions. Players up to 400 blocks away hear it, even beyond the simulation distance.");
 
         swapHead(scene, head, BroadcastFeature.DIGITAL_HORN.get().defaultBlockState());
         notes(scene, mouth, 130);

@@ -66,7 +66,9 @@ class PreparedMediaTest {
         assertThrows(IllegalArgumentException.class, () -> new NativeMediaResolver.Prepared(media, false).start(Double.NaN));
     }
 
-    @Test void customOpenersKeepTheirLegacySettings() {
+    @Test
+    @SuppressWarnings("deprecation")
+    void customOpenersKeepTheirLegacySettings() {
         URI media = URI.create("http://127.0.0.1/disc.m3u8");
         var opened = new MediaSources.Opened(media, 180, List.of(":network-caching=2000", ":start-time=42.5"));
         assertEquals(media, opened.media());

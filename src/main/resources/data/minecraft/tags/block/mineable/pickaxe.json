@@ -29,7 +29,6 @@
     "media_systems:pedalboard_medium",
     "media_systems:pedalboard_large",
     "media_systems:pedalboard_xl",
-    "media_systems:broadcast_base",
     "media_systems:broadcast_mast",
     "media_systems:broadcast_horn",
     "media_systems:broadcast_digital_horn",

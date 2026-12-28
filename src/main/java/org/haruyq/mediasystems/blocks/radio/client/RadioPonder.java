@@ -25,15 +25,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The radio station's Ponder scene: a transmitter, a tower grown mast by mast, the wrench's two links, and a listener
- * with a Loudman. It borrows the 5x8x5 steam whistle schematic, since Ponder only places blocks inside the
- * schematic's bounds.
+ * The radio station's Ponder scene: a transmitter, a tower grown mast by mast, the Tuning Wrench's two links, and a
+ * listener with a Loudman, on a 5x8x5 base plate.
  */
 public final class RadioPonder {
     private RadioPonder() {
@@ -52,9 +50,7 @@ public final class RadioPonder {
         BlockPos reader = util.grid().at(1, 1, 3);
         BlockPos foot = util.grid().at(3, 1, 2);
         BlockPos antenna = foot.above(3);
-        ItemStack wrench = new ItemStack(LightingFeature.LIGHTING_LINK.get());
-        // The borrowed schematic's hidden whistle, tank and campfire go.
-        scene.world().setBlocks(util.select().fromTo(0, 1, 0, 4, 7, 4), Blocks.AIR.defaultBlockState(), false);
+        ItemStack wrench = PonderScenes.tuningWrench();
 
         scene.world().setBlock(transmitter, RadioFeature.TRANSMITTER.get().defaultBlockState()
                 .setValue(BlockStateProperties.FACING, Direction.UP), false);
@@ -70,7 +66,7 @@ public final class RadioPonder {
         }
         scene.overlay().showControls(util.vector().centerOf(foot), Pointing.RIGHT, 50).rightClick()
                 .withItem(new ItemStack(RadioFeature.MAST_ITEM.get()));
-        say(scene, 120, util.vector().centerOf(foot.above()), "Radio Masts stack into a tower. Right-click any mast with another one to add it to the top, like extending a shaft.");
+        say(scene, 110, util.vector().centerOf(foot.above()), "Radio Masts stack into a tower. Right-click any mast with another one to add it to the top.");
 
         scene.world().setBlock(antenna, RadioFeature.ANTENNA.get().defaultBlockState(), false);
         scene.world().showSection(util.select().position(antenna), Direction.DOWN);
@@ -88,7 +84,7 @@ public final class RadioPonder {
         scene.world().showSection(util.select().position(reader), Direction.DOWN);
         scene.idle(15);
         scene.overlay().showControls(util.vector().topOf(reader), Pointing.DOWN, 40).rightClick().withItem(wrench);
-        say(scene, 130, util.vector().topOf(reader), "With the transmitter still picked, right-click what it should play: a Disc Reader, a jukebox, a Blu-ray Player, a hi-fi stack or a Line Mixer, within 128 blocks of it.");
+        say(scene, 135, util.vector().topOf(reader), "With the transmitter still picked, right-click any audio source within 128 blocks—such as a Disc Reader, jukebox, Blu-ray Player, Hi-Fi Stack, CD Radio, Turntable, DDJ-FLX4, or Line Mixer.");
 
         notes(scene, util.vector().topOf(antenna), 130);
         say(scene, 130, util.vector().centerOf(antenna), PonderPalette.GREEN, "The station reaches 64 blocks from the antenna, plus 32 more for each mast under it, unless the server changes it. It is received even beyond the simulation distance.");
@@ -97,13 +93,14 @@ public final class RadioPonder {
         MsItemData.set(loudman, LoudmanFeature.TUNING, new LoudmanItem.Tuning(RadioFeature.DEFAULT_FREQUENCY, LoudmanItem.MAX_VOLUME / 2, true));
         holder(scene, util.vector().of(2.5, 1, 0.5), 180, loudman);
         scene.idle(15);
-        Vec3 hand = util.vector().of(2.2, 2.3, 0.3);
+        Vec3 hand = util.vector().of(2.8, 2.15, 0.1);
         scene.overlay().showControls(hand, Pointing.DOWN, 50).rightClick();
         say(scene, 130, hand, "A Sunny Loudman receives it. Right-click with it to open its controls, turn it on, and tune it to the station's frequency. Left and right on its pad tune, up and down set the volume.");
 
-        notes(scene, util.vector().of(2.5, 2.9, 0.5), 120);
-        say(scene, 120, hand, "While it is on, anywhere in the inventory, only the player carrying it hears the station. Where two stations share a frequency, it receives the stronger one. Towards the edge of a station's reach, and where it receives none, it plays static.");
+        notes(scene, util.vector().of(2.5, 2.9, 0.5), 165);
+        say(scene, 165, hand, "While it is on, anywhere in the inventory, only the player carrying it hears the station. Where two stations share a frequency, it receives the stronger one. Towards the edge of a station's reach, and where it receives none, it plays static.");
 
+        scene.overlay().showControls(util.vector().topOf(transmitter), Pointing.DOWN, 50).withItem(wrench);
         say(scene, 100, util.vector().topOf(transmitter), "Hold the Tuning Wrench while looking at the transmitter to see its frequency, how tall its tower is, and how far it reaches.");
     }
 }

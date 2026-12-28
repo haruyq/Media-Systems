@@ -24,8 +24,8 @@ import net.minecraft.world.phys.HitResult;
  * Right-click a display or image viewer to select it first, then scroll makes it a block wider or narrower (with Shift,
  * a sixteenth), its height following its ratio; Ctrl+scroll steps through the ratios (free, 16:9, 4:3, 21:9, 1:1, the
  * video's or image's own), keeping the width; Alt+scroll sets the height alone (and the ratio to free). Ctrl+right-click
- * on a display (or while one is selected) opens its lighting panel. The selected screen, the hovered screen, and the
- * picked player are outlined.
+ * on a display (or while one is selected) opens its lighting panel, and on an image viewer opens its image URL prompt.
+ * The selected screen, the hovered screen, and the picked player are outlined.
  */
 public final class DisplayWrenchHandler {
     private static final Object SCREEN_OUTLINE = new Object();
@@ -69,17 +69,31 @@ public final class DisplayWrenchHandler {
         return ScreenEntity.near(mc.player, pos, Reach.WRENCH_ALLOWED, ScreenEntity.class);
     }
 
-    /** On Ctrl+right-click at a display (or with one selected), opens its lighting panel; false if not that. */
-    public static boolean openPanel() {
-        if (!isActive() || !Screen.hasControlDown()) {
+    /** On Ctrl+right-click at a hovered display or image viewer, opens its settings/URL screen. */
+    public static boolean openHoveredPanel() {
+        return isActive() && Screen.hasControlDown() && hovered != null && openScreen(screen(hovered));
+    }
+
+    /** On Ctrl+right-click with a display or image viewer selected, opens its settings/URL screen. */
+    public static boolean openSelectedPanel() {
+        return isActive() && Screen.hasControlDown() && openScreen(selectedScreen());
+    }
+
+    private static boolean openScreen(@Nullable ScreenEntity target) {
+        Minecraft mc = Minecraft.getInstance();
+        if (target == null || mc.level == null || mc.player == null || !mc.player.mayBuild()
+                || !SableCompat.mayInteract(mc.level, mc.player, target.getBlockPos())) {
             return false;
         }
-        ScreenEntity target = hovered != null ? screen(hovered) : selectedScreen();
-        if (!(target instanceof DisplayBlock.Entity display)) {
-            return false;
+        if (target instanceof DisplayBlock.Entity display) {
+            mc.setScreen(new DisplayLightingScreen(display));
+            return true;
         }
-        Minecraft.getInstance().setScreen(new DisplayLightingScreen(display));
-        return true;
+        if (target instanceof ImageViewerBlock.Entity viewer) {
+            ImageViewerBlock.openUrlPrompt(viewer);
+            return true;
+        }
+        return false;
     }
 
     private static boolean mouseScrolled(double delta) {

@@ -49,7 +49,8 @@ final class LightingLinkHandler {
         if (FloodlightAiming.active()) {
             return false;
         }
-        if (DisplayWrenchHandler.openPanel() || VideoClient.openVolumePanel()) {
+        if (DisplayWrenchHandler.openHoveredPanel() || VideoClient.openVolumePanel()
+                || DisplayWrenchHandler.openSelectedPanel()) {
             return true;
         }
         if (!isActive() || hovered == null) {

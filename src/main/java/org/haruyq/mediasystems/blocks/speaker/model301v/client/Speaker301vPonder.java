@@ -52,7 +52,7 @@ public final class Speaker301vPonder {
         scene.world().setBlock(floor, speaker, false);
         scene.world().showSection(util.select().position(floor), Direction.DOWN);
         scene.idle(10);
-        say(scene, 100, util.vector().centerOf(floor).add(0, -0.2, 0), "Placed any other way, it stands. It is linked as a Speaker is: pick its source with the Range Quill, then right-click it.");
+        say(scene, 95, util.vector().centerOf(floor).add(0, -0.2, 0), "Placed any other way, it stands. Link it with the Jukebox Range Quill just like a Speaker.");
 
         scene.world().setBlock(right, hung, false);
         scene.world().showSection(util.select().position(right), Direction.SOUTH);
@@ -61,6 +61,6 @@ public final class Speaker301vPonder {
                 .withItem(PonderScenes.tuningWrench());
         scene.idle(10);
         scene.world().setBlock(right, hung.setValue(Speaker301vBlock.MIRRORED, true), false);
-        say(scene, 110, util.vector().centerOf(right), "A Wrench on its front or back swaps its tweeter and its port, making the other one of a pair. On another side the Wrench turns it.");
+        say(scene, 110, util.vector().centerOf(right), "Right-click its front or back with a Tuning Wrench to swap its tweeter and port into the other half of a pair; on another side, it turns the speaker.");
     }
 }

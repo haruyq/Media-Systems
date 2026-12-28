@@ -1,5 +1,8 @@
 package org.haruyq.mediasystems.blocks.boombox.zsrs81bt.client;
 
+import java.util.List;
+
+import org.haruyq.mediasystems.platform.MsItemData;
 import org.haruyq.mediasystems.platform.MsNetwork;
 
 import org.haruyq.mediasystems.client.PonderScenes;
@@ -212,6 +215,7 @@ public final class BoomboxClient implements ClientFeature {
         Vec3 top = util.vector().topOf(pos).subtract(0, .55, 0);
         Vec3 front = util.vector().blockSurface(pos, Direction.NORTH).add(0, -.2, .2);
         ItemStack cd = new ItemStack(DiscFeature.CD.get());
+        MsItemData.set(cd, DiscFeature.PLAYLIST, List.of("https://example.invalid/track1"));
         scene.world().setBlock(pos, BoomboxFeature.BLOCK.get().defaultBlockState().setValue(BoomboxBlock.FACING, Direction.NORTH), false);
         scene.world().showSection(util.select().position(pos), Direction.DOWN);
         scene.idle(15);
@@ -223,15 +227,16 @@ public final class BoomboxClient implements ClientFeature {
         notes(scene, top, 130);
         say(scene, 130, front, "On FM it plays the radio station of its frequency to everyone near it. The << and >> keys tune it, and keep tuning while held. Where it receives no station it plays static.");
 
-        scene.world().modifyBlockEntity(pos, BoomboxBlock.Entity.class, set -> set.arrange(true, Band.CD, true, ItemStack.EMPTY));
+        scene.world().modifyBlockEntity(pos, BoomboxBlock.Entity.class, set -> set.arrange(true, Band.FM, true, ItemStack.EMPTY));
         scene.idle(10);
         scene.overlay().showControls(top, Pointing.DOWN, 60).rightClick().withItem(cd);
         scene.idle(20);
-        scene.world().modifyBlockEntity(pos, BoomboxBlock.Entity.class, set -> set.arrange(true, Band.CD, true, cd));
+        scene.world().modifyBlockEntity(pos, BoomboxBlock.Entity.class, set -> set.arrange(true, Band.FM, true, cd));
         say(scene, 130, top, "Open the lid on its top with its key, then right-click the open lid with a CD or a Custom Disc to put it in. An empty hand takes the disc out again.");
 
-        scene.world().modifyBlockEntity(pos, BoomboxBlock.Entity.class, set -> set.arrange(true, Band.CD, false, cd));
         scene.overlay().showControls(front, Pointing.RIGHT, 60).rightClick();
+        scene.idle(10);
+        scene.world().modifyBlockEntity(pos, BoomboxBlock.Entity.class, set -> set.arrange(true, Band.CD, false, cd));
         notes(scene, top, 120);
         say(scene, 120, front, "Press the CD key, and shut the lid: the disc plays from its first track. Play, stop, << and >> work it from there.");
     }

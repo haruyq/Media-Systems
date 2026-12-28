@@ -22,7 +22,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -66,10 +65,6 @@ public final class LightingClient implements ClientFeature {
                     scene.idle(10);
                 }
             }
-            if (part.monitor()) {
-                // Clears what Create's schematic has above the front desks, so showing the console shows only it.
-                scene.world().setBlock(ConsoleLayout.at(origin, facing, part.column(), 1, 0), Blocks.AIR.defaultBlockState(), false);
-            }
             scene.world().setBlock(part.pos(), ConsoleLayout.state(part, desk, monitor, facing, true)
                     .setValue(LightingConsoleBlock.FORMED, false), false);
             if (!formed) {
@@ -104,15 +99,13 @@ public final class LightingClient implements ClientFeature {
         scene.effects().indicateSuccess(back);
         AABB whole = new AABB(1, 1, 1, 5, 3, 3);
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, origin, whole, 90);
-        say(scene, 110, util.vector().topOf(back), PonderPalette.GREEN, "A Lighting Console is 4 desks wide and 2 deep, all facing the same way, with a Lighting Console Monitor on each desk of the back row. It comes together as soon as the last block is in place.");
+        say(scene, 135, util.vector().topOf(back), PonderPalette.GREEN, "A Lighting Console is 4 desks wide and 2 deep, all facing the same way, with a Lighting Console Monitor on each desk of the back row. It comes together as soon as the last block is in place.");
 
         Vec3 deck = util.vector().of(3, 2, 1.8);
         scene.overlay().showControls(deck, Pointing.DOWN, 40).rightClick();
-        say(scene, 110, deck, "Point at its controls with an empty hand or a Wrench: right-click buttons and pads, scroll over a value to change it, and hold right-click to move a fader or the aim pad.");
+        say(scene, 125, deck, "Point at its controls with an empty hand or a Tuning Wrench: right-click buttons and pads, scroll over a value to change it, and hold right-click to move a fader or the aim pad.");
 
-        say(scene, 120, util.vector().topOf(back), "Its faders set each of the six groups' brightness and the master. The rest, on the desk and the monitors, set the selected group's colours, presets, motion, aim, and how it follows sound and video.");
-
-        say(scene, 90, util.vector().topOf(origin), "Hold the Tuning Wrench while looking at it to see the selected group and how many fixtures are linked.");
+        say(scene, 140, util.vector().topOf(back), "Its faders set each of the six groups' brightness and the master. The rest, on the desk and the monitors, set the selected group's colors, presets, motion, aim, and how it follows sound and video.");
     }
 
     private static void stageLights(SceneBuilder builder, SceneBuildingUtil util) {
@@ -120,17 +113,22 @@ public final class LightingClient implements ClientFeature {
 
         BlockPos origin = util.grid().at(4, 1, 3);
         BlockPos head = util.grid().at(3, 1, 1);
+        BlockPos strip = util.grid().at(2, 1, 1);
         BlockPos laser = util.grid().at(1, 1, 1);
         BlockPos player = util.grid().at(0, 1, 4);
         scene.world().setBlock(head, LightingFeature.STAGE_LIGHT.get().defaultBlockState()
+                .setValue(StageLightBlock.FACING, Direction.NORTH), false);
+        scene.world().setBlock(strip, LightingFeature.STRIP_LIGHT.get().defaultBlockState()
                 .setValue(StageLightBlock.FACING, Direction.NORTH), false);
         scene.world().setBlock(laser, LightingFeature.LASER_PROJECTOR.get().defaultBlockState()
                 .setValue(StageLightBlock.FACING, Direction.NORTH), false);
         scene.world().showSection(util.select().position(head), Direction.DOWN);
         scene.idle(5);
+        scene.world().showSection(util.select().position(strip), Direction.DOWN);
+        scene.idle(5);
         scene.world().showSection(util.select().position(laser), Direction.DOWN);
         scene.idle(10);
-        say(scene, 90, util.vector().topOf(head), "Moving Head Lights and Laser Projectors light up the stage. A Lighting Console drives up to 64 of them, in six groups.");
+        say(scene, 105, util.vector().topOf(strip), "Moving Head Lights, Strip Lights, and Laser Projectors light up the stage. A Lighting Console drives up to 64 of them in six groups.");
 
         console(scene, util, origin, true);
         scene.idle(15);
@@ -140,25 +138,28 @@ public final class LightingClient implements ClientFeature {
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.OUTPUT, origin, new AABB(1, 1, 3, 5, 3, 5), 260);
         say(scene, 90, util.vector().topOf(desk), "Hold a Tuning Wrench and right-click a finished console to pick it.");
 
-        scene.overlay().showControls(util.vector().topOf(head), Pointing.DOWN, 30).rightClick().withItem(link);
-        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, head, new AABB(head), 160);
-        scene.idle(35);
-        scene.overlay().showControls(util.vector().topOf(laser), Pointing.DOWN, 30).rightClick().withItem(link);
+        scene.overlay().showControls(util.vector().topOf(head), Pointing.DOWN, 25).rightClick().withItem(link);
+        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, head, new AABB(head), 175);
+        scene.idle(25);
+        scene.overlay().showControls(util.vector().topOf(strip), Pointing.DOWN, 25).rightClick().withItem(link);
+        scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, strip, new AABB(strip), 150);
+        scene.idle(25);
+        scene.overlay().showControls(util.vector().topOf(laser), Pointing.DOWN, 25).rightClick().withItem(link);
         scene.overlay().chaseBoundingBoxOutline(PonderPalette.GREEN, laser, new AABB(laser), 125);
-        say(scene, 110, util.vector().topOf(laser), PonderPalette.GREEN, "Then right-click fixtures to link them to the group selected on the console. Right-click one again, or Shift+right-click it, to unlink it.");
+        say(scene, 115, util.vector().topOf(laser), PonderPalette.GREEN, "Then right-click fixtures to link them to the group selected on the console. Right-click one again, or Sneak-right-click it, to unlink it.");
 
         scene.world().setBlock(player, VideoFeature.VIDEO_PLAYER.get().defaultBlockState()
                 .setValue(VideoPlayerBlock.FACING, Direction.NORTH), false);
         scene.world().showSection(util.select().position(player), Direction.DOWN);
         scene.idle(15);
         scene.overlay().showControls(util.vector().topOf(player), Pointing.DOWN, 40).rightClick().withItem(link);
-        say(scene, 120, util.vector().topOf(player), "Right-click a Blu-ray Player, a Disc Reader or a jukebox to link it too. Turn on sound or video linking on the console, and the lights follow its music or its picture's colours. Shift+right-click a Blu-ray Player to link only its picture.");
+        say(scene, 150, util.vector().topOf(player), "Right-click a Blu-ray Player, Disc Reader, or jukebox to link it too. Enable sound or video linking on the console so the lights follow its music or colors; Sneak-right-click a Blu-ray Player to link only its video.");
 
         scene.overlay().showControls(util.vector().topOf(head), Pointing.DOWN, 40).scroll();
-        say(scene, 110, util.vector().topOf(head), "Looking at a fixture with an empty hand, scroll to move it to another group. Shift+scroll changes its place in the group's order, and Ctrl+scroll the colour it takes from the group.");
+        say(scene, 130, util.vector().topOf(head), "Looking at a fixture with an empty hand, scroll to move it to another group. Shift+scroll changes its place in the group's order, and Ctrl+scroll the color it takes from the group.");
 
-        say(scene, 110, util.vector().topOf(laser), "Right-click a player with the Tuning Wrench to have the selected group follow them, or Shift+right-click the air to be followed yourself.");
+        say(scene, 115, util.vector().topOf(laser), "Right-click a player with the Tuning Wrench to have the selected group follow them, or Sneak-right-click the air to be followed yourself.");
 
-        say(scene, 80, util.vector().topOf(head), "Place a fixture under a ceiling to hang it upside down. Hold the Tuning Wrench while looking at it to see its group and order.");
+        say(scene, 80, util.vector().topOf(head), "Place a fixture under a ceiling to hang it upside down.");
     }
 }

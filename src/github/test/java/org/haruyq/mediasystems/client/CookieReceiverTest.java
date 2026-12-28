@@ -33,6 +33,36 @@ class CookieReceiverTest {
     }
 
     @Test
+    void rememberedReceptionRestartsWithAFreshSessionOnJoin(@TempDir Path folder) throws Exception {
+        var receivers = new java.util.ArrayList<CookieReceiver>();
+        YouTubeSession.Opener open = () -> {
+            CookieReceiver receiver = CookieReceiver.listen(folder, 0);
+            receivers.add(receiver);
+            return receiver;
+        };
+        try {
+            YouTubeSession.update(false, true, open);
+            YouTubeSession.update(true, false, open);
+            assertTrue(receivers.isEmpty());
+            YouTubeSession.update(true, true, open);
+            YouTubeSession.update(true, true, open);
+            assertEquals(1, receivers.size());
+            CookieReceiver first = receivers.get(0);
+            assertEquals(200, post(first.server.getAddress().getPort(), EXTENSION, SAMPLE));
+            assertEquals("account.ready", YouTubeSession.status());
+            YouTubeSession.stop();
+            assertFalse(Files.exists(first.file));
+            YouTubeSession.update(true, true, open);
+            assertEquals(2, receivers.size());
+            assertEquals("account.waiting", YouTubeSession.status());
+            YouTubeSession.update(true, false, open);
+            assertFalse(Files.exists(receivers.get(1).file));
+        } finally {
+            YouTubeSession.stop();
+        }
+    }
+
+    @Test
     void importsOnlyWhileEnabledAndLeavesManualFilesAlone(@TempDir Path folder) throws Exception {
         Path manual = Files.writeString(folder.resolve("cookies.txt"), "manual");
         CookieReceiver receiver = CookieReceiver.listen(folder, 0);

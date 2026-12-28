@@ -87,9 +87,9 @@ jobs:
             echo
             echo 'メディアの再生時は外部サイトに接続します。共有を始めると、選んだ内容が WebRTC で視聴者に直接送られ、相手に IP アドレスが伝わります。'
             echo
-            echo 'Only enable YouTube cookies in trusted worlds. Playback can use your account for videos chosen by others and may lead to account restrictions. Permission ends when you leave.'
+            echo 'When cookies are available, YouTube playback can use your account for videos chosen by other players. YouTube may restrict your account.'
             echo
-            echo 'YouTube の Cookie は信頼できるワールドでのみ有効にしてください。他の人が選んだ動画にも自分のアカウントが使われ、利用制限を受ける可能性があります。退出時に許可は解除されます。'
+            echo 'Cookie がある場合、他のプレイヤーが選んだ動画にも自分の YouTube アカウントが使われ、利用制限を受ける可能性があります。'
           }
           {
             echo "Built from [$GITHUB_REF_NAME]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA)."
@@ -98,9 +98,9 @@ jobs:
             echo
             echo 'この GitHub 版は、ゲーム内で同意すると公式の yt-dlp と Deno を media_systems/deps に導入できます。yt-dlp の自動更新は初期状態でオフで、Media Systems が導入したものだけを -U で更新します。Deno の自動更新は行いません。'
             echo
-            echo 'In `/ms tools`, you can separately enable the third-party bgutil PO Token Provider download and receive YouTube cookies from VRCVideoCacher Cookies Exporter on loopback port 9696. Temporary cookies are deleted on stop or logout.'
+            echo 'In `/ms tools`, you can separately enable the third-party bgutil PO Token Provider download and automatic reception from VRCVideoCacher Cookies Exporter. Reception starts on loopback port 9696 each time you join a world while enabled. Leaving a world deletes temporary cookies and keeps your setting.'
             echo
-            echo '`/ms tools` で、外部の bgutil PO Token Provider の自動導入と VRCVideoCacher Cookies Exporter からの Cookie 受信を個別に有効化できます。受信にはローカルのポート 9696 を使い、停止時または退出時に一時ファイルを削除します。'
+            echo '`/ms tools` で、外部の bgutil PO Token Provider の自動導入と VRCVideoCacher Cookies Exporter からの自動受信を個別に設定できます。自動受信がオンの間は、ワールドに入るたびにローカルのポート 9696 で受信を開始します。退出時には一時 Cookie を削除し、設定は保持します。'
             echo
             client_notes
             echo
@@ -119,9 +119,9 @@ jobs:
             echo
             echo '外部プログラムの導入と更新は手動です。ゲーム内のセットアップ画面から公式配布ページと配置先フォルダを開けます。'
             echo
-            echo 'Optional YouTube sign-in requires your own `media_systems/cookie/cookies.txt`. If you enable it in `/ms tools`, Media Systems passes the file path to yt-dlp, which reads and updates it. Replace the file when the session expires.'
+            echo 'For optional YouTube sign-in, place your own `media_systems/cookie/cookies.txt` in the game directory. Media Systems automatically passes its path to yt-dlp for playback. yt-dlp reads and updates the file. Remove it to stop using it, or replace it when the session expires.'
             echo
-            echo '任意で自分の `media_systems/cookie/cookies.txt` を配置し、`/ms tools` で許可できます。Mod はファイルのパスを yt-dlp に渡し、yt-dlp が読み込みと書き戻しを行います。期限切れの場合は再配置してください。'
+            echo 'ゲームディレクトリの `media_systems/cookie/cookies.txt` に自分のファイルを置くと、YouTube の再生時に Mod が自動でパスを渡し、yt-dlp が読み込みと書き戻しを行います。使用をやめるにはファイルを外し、期限切れの場合は差し替えてください。'
             echo
             client_notes
           } > curseforge-notes.md

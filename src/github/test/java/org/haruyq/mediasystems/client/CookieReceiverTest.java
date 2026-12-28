@@ -3,6 +3,7 @@ package org.haruyq.mediasystems.client;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -10,7 +11,9 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashMap;
 
+import org.haruyq.mediasystems.platform.MsConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -30,6 +33,48 @@ class CookieReceiverTest {
         assertNull(CookieReceiver.youtubeOnly(SAMPLE.replace(".youtube.com", ".youtube.com.test")));
         assertNull(CookieReceiver.youtubeOnly(SAMPLE + "invalid\n"));
         assertNull(CookieReceiver.youtubeOnly("<html/>"));
+    }
+
+    @Test
+    void automaticReceptionIsEnabledByDefaultInGitHubEdition() {
+        assertNotNull(ClientConfig.AUTO_RECEIVE_YOUTUBE_COOKIES);
+        var defined = new HashMap<String, Boolean>();
+        MsConfig.Builder builder = (MsConfig.Builder) Proxy.newProxyInstance(
+                MsConfig.Builder.class.getClassLoader(),
+                new Class<?>[] { MsConfig.Builder.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "comment" -> proxy;
+                    case "define" -> {
+                        defined.put((String) args[0], (Boolean) args[1]);
+                        yield new MsConfig.BooleanValue() {
+                            private boolean value = (Boolean) args[1];
+
+                            @Override
+                            public Boolean get() {
+                                return value;
+                            }
+
+                            @Override
+                            public boolean getAsBoolean() {
+                                return value;
+                            }
+
+                            @Override
+                            public void set(Boolean next) {
+                                value = next;
+                            }
+
+                            @Override
+                            public void save() {
+                            }
+                        };
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        MsConfig.BooleanValue value = ClientConfig.defineAutoReceive(builder);
+        assertNotNull(value);
+        assertEquals(Boolean.TRUE, defined.get("autoReceiveYouTubeCookies"));
+        assertTrue(value.getAsBoolean());
     }
 
     @Test

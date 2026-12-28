@@ -453,7 +453,7 @@
   "media_systems.tools.account.folder": "打开 Cookie 文件夹",
   "media_systems.tools.account.missing": "未找到可写入的 cookies.txt",
   "media_systems.tools.account.receive": "开启自动接收 Cookie",
-  "media_systems.tools.account.extension": "开启自动接收并进入世界后，请用安装了 VRCVideoCacher Cookies Exporter 的浏览器打开 YouTube。此设置会保留。关闭自动接收或离开世界时，临时 Cookie 会被清除。",
+  "media_systems.tools.account.extension": "自动接收默认开启。保持开启并进入世界后，请用安装了 VRCVideoCacher Cookies Exporter 的浏览器打开 YouTube。此设置会保留。关闭自动接收或离开世界时，临时 Cookie 会被清除。",
   "media_systems.tools.account.waiting": "等待浏览器扩展发送 Cookie",
   "media_systems.tools.account.ready": "正在使用 YouTube Cookie",
   "media_systems.tools.account.port": "无法开始接收。请检查本地端口 9696。",

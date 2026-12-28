@@ -454,7 +454,7 @@
   "media_systems.tools.account.folder": "Cookie-Ordner öffnen",
   "media_systems.tools.account.missing": "Keine beschreibbare Datei cookies.txt gefunden",
   "media_systems.tools.account.receive": "Automatischen Empfang aktivieren",
-  "media_systems.tools.account.extension": "Öffne bei aktiviertem Empfang nach dem Beitritt zu einer Welt YouTube im Browser mit VRCVideoCacher Cookies Exporter. Die Einstellung bleibt gespeichert. Beim Abschalten des Empfangs oder Verlassen der Welt werden temporäre Cookies gelöscht.",
+  "media_systems.tools.account.extension": "Der automatische Empfang ist standardmäßig aktiviert. Tritt bei aktiviertem Empfang einer Welt bei und öffne YouTube im Browser mit VRCVideoCacher Cookies Exporter. Die Einstellung bleibt gespeichert. Beim Abschalten des Empfangs oder Verlassen der Welt werden temporäre Cookies gelöscht.",
   "media_systems.tools.account.waiting": "Warten auf die Browsererweiterung",
   "media_systems.tools.account.ready": "YouTube-Cookies werden verwendet",
   "media_systems.tools.account.port": "Empfang fehlgeschlagen. Überprüfe den lokalen Port 9696.",

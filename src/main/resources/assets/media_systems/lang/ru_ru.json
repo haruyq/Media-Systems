@@ -453,7 +453,7 @@
   "media_systems.tools.account.folder": "Открыть папку с файлами cookie",
   "media_systems.tools.account.missing": "Файл cookies.txt не найден или недоступен для записи",
   "media_systems.tools.account.receive": "Включить автоматический приём",
-  "media_systems.tools.account.extension": "Включите автоматический приём, войдите в мир и откройте YouTube в браузере с расширением VRCVideoCacher Cookies Exporter. Настройка сохраняется. При отключении приёма или выходе из мира временные файлы cookie удаляются.",
+  "media_systems.tools.account.extension": "Автоматический приём включён по умолчанию. Пока он включён, войдите в мир и откройте YouTube в браузере с расширением VRCVideoCacher Cookies Exporter. Настройка сохраняется. При отключении приёма или выходе из мира временные файлы cookie удаляются.",
   "media_systems.tools.account.waiting": "Ожидание расширения браузера",
   "media_systems.tools.account.ready": "Используются файлы cookie YouTube",
   "media_systems.tools.account.port": "Не удалось начать приём. Проверьте локальный порт 9696.",

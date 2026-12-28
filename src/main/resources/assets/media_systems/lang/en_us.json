@@ -454,7 +454,7 @@
   "media_systems.tools.account.folder": "Open Cookie Folder",
   "media_systems.tools.account.missing": "No writable cookies.txt found",
   "media_systems.tools.account.receive": "Enable Automatic Reception",
-  "media_systems.tools.account.extension": "With automatic reception on, join a world and open YouTube in a browser with VRCVideoCacher Cookies Exporter. Your setting is saved. Turning reception off or leaving the world clears temporary cookies.",
+  "media_systems.tools.account.extension": "Automatic reception is on by default. While it is on, join a world and open YouTube in a browser with VRCVideoCacher Cookies Exporter. Your setting is saved. Turning reception off or leaving the world clears temporary cookies.",
   "media_systems.tools.account.waiting": "Waiting for the browser extension",
   "media_systems.tools.account.ready": "YouTube cookies in use",
   "media_systems.tools.account.port": "Could not start receiving cookies. Check local port 9696.",

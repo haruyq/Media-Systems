@@ -454,7 +454,7 @@
   "media_systems.tools.account.folder": "Cookieフォルダを開く",
   "media_systems.tools.account.missing": "書き込み可能なcookies.txtが見つかりません",
   "media_systems.tools.account.receive": "Cookieの自動受信をオンにする",
-  "media_systems.tools.account.extension": "自動受信をオンにし、ワールドに入った状態でVRCVideoCacher Cookies Exporterを導入したブラウザーからYouTubeを開いてください。設定は保存されます。自動受信をオフにするかワールドを退出すると、一時保存したCookieを削除します。",
+  "media_systems.tools.account.extension": "自動受信は初期状態でオンです。オンの状態でワールドに入り、VRCVideoCacher Cookies Exporterを導入したブラウザーからYouTubeを開いてください。設定は保存されます。自動受信をオフにするかワールドを退出すると、一時保存したCookieを削除します。",
   "media_systems.tools.account.waiting": "ブラウザー拡張機能からの受信待ち",
   "media_systems.tools.account.ready": "YouTubeのCookieを使用中",
   "media_systems.tools.account.port": "受信を開始できませんでした。ローカルのポート9696を確認してください。",

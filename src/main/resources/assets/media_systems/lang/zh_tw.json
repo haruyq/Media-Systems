@@ -453,7 +453,7 @@
   "media_systems.tools.account.folder": "開啟 Cookie 資料夾",
   "media_systems.tools.account.missing": "找不到可寫入的 cookies.txt",
   "media_systems.tools.account.receive": "開啟自動接收 Cookie",
-  "media_systems.tools.account.extension": "開啟自動接收並進入世界後，請用已安裝 VRCVideoCacher Cookies Exporter 的瀏覽器開啟 YouTube。系統會記住這項設定。關閉自動接收或離開世界時，會清除暫存的 Cookie。",
+  "media_systems.tools.account.extension": "自動接收預設為開啟。保持開啟並進入世界後，請用已安裝 VRCVideoCacher Cookies Exporter 的瀏覽器開啟 YouTube。系統會記住這項設定。關閉自動接收或離開世界時，會清除暫存的 Cookie。",
   "media_systems.tools.account.waiting": "等待瀏覽器擴充功能傳送 Cookie",
   "media_systems.tools.account.ready": "正在使用 YouTube Cookie",
   "media_systems.tools.account.port": "無法開始接收。請檢查本機連接埠 9696。",

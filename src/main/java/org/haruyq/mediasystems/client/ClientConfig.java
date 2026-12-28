@@ -1,6 +1,7 @@
 package org.haruyq.mediasystems.client;
 
 import org.haruyq.mediasystems.platform.MsConfig;
+import org.jetbrains.annotations.Nullable;
 
 /** This computer's own settings. */
 public final class ClientConfig {
@@ -50,9 +51,8 @@ public final class ClientConfig {
     static final MsConfig.BooleanValue AUTO_UPDATE_YT_DLP = BUILDER
             .comment("GitHub edition only: allow daily updates of the copy of yt-dlp installed by Media Systems.")
             .define("autoUpdateYtDlp", false);
-    static final MsConfig.BooleanValue AUTO_RECEIVE_YOUTUBE_COOKIES = ToolDistribution.AUTOMATIC ? BUILDER
-            .comment("Receive YouTube cookies from VRCVideoCacher Cookies Exporter while in a world.")
-            .define("autoReceiveYouTubeCookies", false) : null;
+    @Nullable
+    static final MsConfig.BooleanValue AUTO_RECEIVE_YOUTUBE_COOKIES = defineAutoReceive(BUILDER);
     static final MsConfig.BooleanValue PO_TOKEN_PROVIDER = ToolDistribution.AUTOMATIC ? BUILDER
             .comment("Use the verified local PO Token Provider for YouTube video and audio playback.")
             .define("youTubePoTokenProvider", false) : null;
@@ -93,6 +93,13 @@ public final class ClientConfig {
     private static volatile MsConfig.Spec spec;
 
     private ClientConfig() {
+    }
+
+    @Nullable
+    static MsConfig.BooleanValue defineAutoReceive(MsConfig.Builder builder) {
+        return ToolDistribution.AUTOMATIC ? builder
+                .comment("Receive YouTube cookies from VRCVideoCacher Cookies Exporter while in a world.")
+                .define("autoReceiveYouTubeCookies", true) : null;
     }
 
     /** After every feature has added its settings. */

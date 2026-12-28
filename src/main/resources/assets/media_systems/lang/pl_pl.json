@@ -454,7 +454,7 @@
   "media_systems.tools.account.folder": "Otwórz folder plików cookie",
   "media_systems.tools.account.missing": "Nie znaleziono pliku cookies.txt z prawem zapisu",
   "media_systems.tools.account.receive": "Włącz automatyczny odbiór",
-  "media_systems.tools.account.extension": "Po włączeniu automatycznego odbioru wejdź do świata i otwórz YouTube w przeglądarce z rozszerzeniem VRCVideoCacher Cookies Exporter. Ustawienie zostanie zapamiętane. Wyłączenie odbioru lub opuszczenie świata usuwa tymczasowe pliki cookie.",
+  "media_systems.tools.account.extension": "Automatyczny odbiór jest domyślnie włączony. Gdy jest włączony, wejdź do świata i otwórz YouTube w przeglądarce z rozszerzeniem VRCVideoCacher Cookies Exporter. Ustawienie zostanie zapamiętane. Wyłączenie odbioru lub opuszczenie świata usuwa tymczasowe pliki cookie.",
   "media_systems.tools.account.waiting": "Oczekiwanie na rozszerzenie przeglądarki",
   "media_systems.tools.account.ready": "Pliki cookie z YouTube są używane",
   "media_systems.tools.account.port": "Nie udało się rozpocząć odbioru. Sprawdź port lokalny 9696.",
